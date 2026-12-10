@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/search_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingTop="12dp">
+
+    <!-- Header: Title left + Live status pill right -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+
+        <TextView
+            style="@style/AuroraDisplayTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Buscar"
+            android:textSize="28sp" />
+
+        <TextView
+            android:id="@+id/search_status_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:gravity="end"
+            android:maxLines="1"
+            android:text="100% local"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Search Input Card -->
+    <com.example.ui.glass.GlassCard
+        android:id="@+id/search_glass_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="4dp">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_search"
+            app:tint="?attr/auroraColorAccent" />
+
+        <EditText
+            android:id="@+id/search_edit_text"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:hint="Canción, vídeo, artista, álbum o colección"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:textColor="?attr/auroraColorTextPrimary"
+            android:textColorHint="?attr/auroraColorTextSecondary"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/btn_search_clear"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Limpiar búsqueda"
+            android:src="@drawable/ic_close"
+            android:visibility="gone"
+            app:tint="?attr/auroraColorTextSecondary" />
+    </com.example.ui.glass.GlassCard>
+
+    <!-- Horizontal Filter Chips -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp">
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_search_all"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:glassSelected="true"
+                app:glassText="Todo" />
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_search_tracks"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Canciones" />
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_search_videos"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Vídeos" />
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_search_albums"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Álbumes" />
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_search_artists"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Artistas" />
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_search_playlists"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Colecciones" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <com.example.ui.glass.GlassCard
+        android:id="@+id/search_empty_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="14dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_search"
+            app:tint="?attr/auroraColorAccent" />
+
+        <TextView
+            android:id="@+id/search_empty_title"
+            style="@style/AuroraBodyText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="Explora tu biblioteca local"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/search_empty_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:gravity="center"
+            android:text="Busca por título de canción, artista, álbum o playlist."
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="13sp" />
+
+        <com.example.ui.glass.GlassButton
+            android:id="@+id/btn_search_empty_action"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:visibility="gone"
+            app:glassText="Limpiar búsqueda"
+            app:glassVariant="secondary" />
+    </com.example.ui.glass.GlassCard>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_search_results"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="130dp" />
+</LinearLayout>

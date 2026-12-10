@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/vp_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF000000"
+    android:keepScreenOn="true">
+
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/vp_player_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:keepScreenOn="true"
+        app:resize_mode="fit"
+        app:show_buffering="never"
+        app:surface_type="surface_view"
+        app:use_controller="false" />
+
+    <!-- Gesture surface for tap, double-tap seek, brightness, volume & horizontal scrub -->
+    <View
+        android:id="@+id/vp_gesture_surface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:contentDescription="Superficie de vídeo"
+        android:focusable="true" />
+
+    <!-- Center Buffering Indicator -->
+    <ProgressBar
+        android:id="@+id/vp_buffering_spinner"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/aurora_ice_cyan"
+        android:visibility="gone" />
+
+    <!-- Center Gesture Feedback Pill (Brightness, Volume, Double-tap Skip, Horizontal Scrub) -->
+    <com.example.ui.glass.AuroraGlassCard
+        android:id="@+id/vp_gesture_feedback_card"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:minWidth="128dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="12dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/vp_gesture_feedback_icon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_volume"
+            app:tint="@color/aurora_ice_cyan" />
+
+        <TextView
+            android:id="@+id/vp_gesture_feedback_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/outfit"
+            android:text="100%"
+            android:textColor="@color/aurora_soft_white"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+    </com.example.ui.glass.AuroraGlassCard>
+
+    <!-- Playback Error Overlay -->
+    <com.example.ui.glass.AuroraGlassCard
+        android:id="@+id/vp_error_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginHorizontal="28dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/outfit"
+            android:text="Error de reproducción"
+            android:textColor="@color/aurora_soft_white"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/vp_error_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:gravity="center"
+            android:textColor="@color/aurora_muted_silver"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_vp_error_next"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                app:glassText="Siguiente"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_vp_error_close"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                app:glassText="Cerrar"
+                app:glassVariant="secondary" />
+        </LinearLayout>
+    </com.example.ui.glass.AuroraGlassCard>
+
+    <!-- Floating Unlock Overlay Button (only visible when screen is touch-locked) -->
+    <com.example.ui.glass.AuroraGlassButton
+        android:id="@+id/btn_vp_unlock_overlay"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="32dp"
+        android:visibility="gone"
+        app:glassIcon="@drawable/ic_lock_open"
+        app:glassText="Desbloquear controles"
+        app:glassVariant="secondary" />
+
+    <!-- Fullscreen Liquid Glass HUD Overlay -->
+    <FrameLayout
+        android:id="@+id/vp_hud_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- Top HUD Bar -->
+        <LinearLayout
+            android:id="@+id/vp_top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:background="@drawable/bg_video_hud_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="18dp">
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_vp_back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Volver atrás"
+                android:src="@drawable/ic_back" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/vp_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/outfit"
+                    android:maxLines="1"
+                    android:text="Reproductor"
+                    android:textColor="@color/aurora_soft_white"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/vp_subtitle_meta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:maxLines="1"
+                    android:text="1.0x"
+                    android:textColor="@color/aurora_muted_silver"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_vp_favorite"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Marcar como favorito"
+                android:src="@drawable/ic_favorite_border" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_vp_pip"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="Imagen en imagen"
+                android:src="@drawable/ic_pip" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_vp_more"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="Más opciones"
+                android:src="@drawable/ic_more" />
+        </LinearLayout>
+
+        <!-- Bottom HUD Bar -->
+        <LinearLayout
+            android:id="@+id/vp_bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_video_hud_bottom"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="18dp"
+            android:paddingBottom="14dp">
+
+            <!-- Seekbar & Timestamps -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/vp_time_current"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:minWidth="42dp"
+                    android:text="0:00"
+                    android:textColor="@color/aurora_soft_white"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <com.example.ui.glass.AuroraGlassSlider
+                    android:id="@+id/vp_seekbar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="6dp"
+                    android:layout_weight="1"
+                    android:max="1000" />
+
+                <TextView
+                    android:id="@+id/vp_time_total"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="end"
+                    android:minWidth="42dp"
+                    android:text="0:00"
+                    android:textColor="@color/aurora_muted_silver"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- Transport Controls -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.AuroraGlassIconButton
+                    android:id="@+id/btn_vp_prev"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="Vídeo anterior"
+                    android:src="@drawable/ic_prev" />
+
+                <FrameLayout
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp">
+
+                    <com.example.ui.glass.AuroraGlassIconButton
+                        android:id="@+id/btn_vp_rewind"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="Retroceder"
+                        android:src="@drawable/ic_replay" />
+
+                    <TextView
+                        android:id="@+id/vp_rewind_seconds_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:paddingTop="2dp"
+                        android:text="10"
+                        android:textColor="@color/aurora_soft_white"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+
+                <ImageButton
+                    android:id="@+id/btn_vp_play_pause"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:layout_marginHorizontal="14dp"
+                    android:background="@drawable/bg_circle_primary"
+                    android:contentDescription="Reproducir o pausar"
+                    android:src="@drawable/ic_pause"
+                    app:tint="@color/aurora_soft_white" />
+
+                <FrameLayout
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="8dp">
+
+                    <com.example.ui.glass.AuroraGlassIconButton
+                        android:id="@+id/btn_vp_forward"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="Avanzar"
+                        android:src="@drawable/ic_forward" />
+
+                    <TextView
+                        android:id="@+id/vp_forward_seconds_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:paddingTop="2dp"
+                        android:text="10"
+                        android:textColor="@color/aurora_soft_white"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+
+                <com.example.ui.glass.AuroraGlassIconButton
+                    android:id="@+id/btn_vp_next"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="Siguiente vídeo"
+                    android:src="@drawable/ic_next" />
+            </LinearLayout>
+
+            <!-- Quick Feature Chips (Speed · Aspect · Rotate · Subtitles · Audio · Lock) -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_vp_speed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:glassText="1.0x" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_vp_aspect"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        app:glassIcon="@drawable/ic_aspect_ratio"
+                        app:glassText="Ajustar vídeo" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_vp_rotate"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        app:glassIcon="@drawable/ic_screen_rotation"
+                        app:glassText="Rotar" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_vp_subtitles"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        app:glassIcon="@drawable/ic_subtitles"
+                        app:glassText="Subtítulos" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_vp_audio"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        app:glassIcon="@drawable/ic_audio_track"
+                        app:glassText="Audio" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_vp_lock"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        app:glassIcon="@drawable/ic_lock"
+                        app:glassText="Bloquear" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

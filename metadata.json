@@ -1,0 +1,6 @@
+{
+  "name": "Aurora Visión",
+  "description": "Ultra-light offline Android music and video player (Aurora Media) with iOS 26 Liquid Glass design, Media3 ExoPlayer, and Aurora Gaming Mode optimized for Samsung Galaxy A10.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

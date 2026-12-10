@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="10dp"
+    android:paddingBottom="16dp">
+
+    <View
+        android:layout_width="44dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_glass_handle" />
+
+    <!-- Header: A continuación + count + actions menu -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/queue_header_title"
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="A continuación"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/queue_header_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="0 canciones en cola"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <com.example.ui.glass.AuroraGlassIconButton
+            android:id="@+id/btn_queue_more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="Opciones de cola"
+            android:src="@drawable/ic_more" />
+    </LinearLayout>
+
+    <!-- Highlighted Current Track Card -->
+    <com.example.ui.glass.AuroraGlassCard
+        android:id="@+id/queue_now_playing_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="14dp"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp"
+        android:visibility="gone"
+        app:glassSelected="true">
+
+        <com.example.ui.glass.AuroraArtworkView
+            android:id="@+id/queue_current_artwork"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            app:glassCornerRadius="12dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.06"
+                android:text="SONANDO AHORA"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/queue_current_title"
+                style="@style/AuroraBodyText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/queue_current_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:maxLines="1"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/queue_current_indicator"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_music_note"
+            app:tint="?attr/auroraColorAccent" />
+    </com.example.ui.glass.AuroraGlassCard>
+
+    <TextView
+        android:id="@+id/queue_empty_upcoming"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="18dp"
+        android:layout_marginTop="16dp"
+        android:fontFamily="@font/plus_jakarta_sans"
+        android:gravity="center"
+        android:text="No hay más pistas siguientes. Añade canciones desde tu biblioteca."
+        android:textColor="?attr/auroraColorTextSecondary"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_queue"
+        android:layout_width="match_parent"
+        android:layout_height="340dp"
+        android:layout_marginTop="8dp" />
+</LinearLayout>

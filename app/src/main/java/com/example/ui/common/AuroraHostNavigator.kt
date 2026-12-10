@@ -1,0 +1,34 @@
+package com.example.ui.common
+
+import com.example.domain.model.VideoItem
+
+interface AuroraHostNavigator {
+    fun requestAudioPermission()
+    fun requestVideoPermission()
+    fun launchSafFolderPicker()
+    fun launchVideoSafFolderPicker()
+    fun openLibraryScreen()
+    fun openVideosScreen()
+    fun openLibraryFolders()
+    fun openLibraryFavorites()
+    fun openLibraryAlbums()
+    fun openLibraryArtists()
+    fun openLibraryAlbumGroup(albumName: String)
+    fun openLibraryArtistGroup(artistName: String)
+    fun openPlaylistsScreen()
+    fun openCollectionsVideosTab()
+    fun openSearchScreen()
+    fun openSettingsScreen()
+    fun openSettingsCategoryScreen(categoryKey: String)
+    fun openControlCenter()
+    fun openNowPlayingScreen()
+    fun openEqualizerScreen()
+    fun openPlaylistDetailScreen(playlistId: Long)
+    fun openVideoCollectionDetailScreen(collectionId: Long)
+    fun openVideoPlayer(
+        video: VideoItem,
+        startFromBeginning: Boolean = false,
+        queue: List<VideoItem> = emptyList()
+    )
+    fun navigateBack()
+}

@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/equalizer_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_aurora_backdrop"
+    android:paddingBottom="32dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Header: Back · Title · Relocated Reset · Master Switch -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.GlassIconButton
+                android:id="@+id/btn_eq_back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Volver"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Ecualizador"
+                android:textSize="22sp" />
+
+            <com.example.ui.glass.GlassIconButton
+                android:id="@+id/btn_eq_reset"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="Restablecer ecualizador"
+                android:src="@drawable/ic_restart" />
+
+            <com.example.ui.glass.GlassSwitch
+                android:id="@+id/switch_eq_enabled"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="Activar o desactivar ecualizador" />
+        </LinearLayout>
+
+        <!-- DSP Hardware / Bypass Status Banner -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/eq_status_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:padding="14dp">
+
+            <TextView
+                android:id="@+id/eq_active_preset_label"
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_badge_pill"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="Perfil activo: Plano"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/eq_dsp_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="Cuando está apagado o en Gaming Extremo, el DSP entra en bypass sin consumo de CPU."
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12sp" />
+
+            <com.example.ui.equalizer.FrequencyCurveView
+                android:id="@+id/eq_frequency_curve"
+                android:layout_width="match_parent"
+                android:layout_height="112dp"
+                android:layout_marginTop="10dp" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- Presets Section -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="16dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="PERFILES DSP"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/eq_preset_chips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Frequency Bands Container -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="16dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="BANDAS HARDWARE"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/eq_bands_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <!-- Bass Boost / Virtualizer / Balance -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="10dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="EFECTOS Y BALANCE"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/eq_effects_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:padding="14dp">
+
+            <TextView
+                android:id="@+id/label_bass_boost"
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Refuerzo de Graves: 0%"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <com.example.ui.glass.GlassSlider
+                android:id="@+id/seek_bass_boost"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:max="1000" />
+
+            <TextView
+                android:id="@+id/label_virtualizer"
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Virtualizador Espacial: 0%"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <com.example.ui.glass.GlassSlider
+                android:id="@+id/seek_virtualizer"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:max="1000" />
+
+            <TextView
+                android:id="@+id/label_balance"
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Balance Estéreo: Centro"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <com.example.ui.glass.GlassSlider
+                android:id="@+id/seek_balance"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:max="200"
+                android:progress="100" />
+        </com.example.ui.glass.GlassCard>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

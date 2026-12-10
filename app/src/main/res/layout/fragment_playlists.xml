@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/playlists_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingTop="12dp">
+
+    <LinearLayout
+        android:id="@+id/playlists_header"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/collections_title"
+            style="@style/AuroraDisplayTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Colecciones"
+            android:textSize="28sp" />
+
+        <TextView
+            android:id="@+id/playlists_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_badge_pill"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp"
+            android:text="0 listas"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <!-- Dual Colecciones Tabs: Música vs Vídeo -->
+    <LinearLayout
+        android:id="@+id/collections_tabs_row"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/playlists_header">
+
+        <com.example.ui.glass.AuroraGlassTab
+            android:id="@+id/tab_collections_music"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            app:glassSelected="true"
+            app:glassText="Música" />
+
+        <com.example.ui.glass.AuroraGlassTab
+            android:id="@+id/tab_collections_video"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            app:glassText="Vídeo" />
+    </LinearLayout>
+
+    <com.example.ui.glass.GlassCard
+        android:id="@+id/playlists_empty_card"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="18dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/collections_tabs_row">
+
+        <ImageView
+            android:id="@+id/playlists_empty_icon"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_playlists"
+            app:tint="?attr/auroraColorAccent" />
+
+        <TextView
+            android:id="@+id/playlists_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:gravity="center"
+            android:text="Crea tu primera playlist local. Todo se guarda en tu dispositivo sin usar red."
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="14sp" />
+
+        <com.example.ui.glass.GlassButton
+            android:id="@+id/btn_create_first_playlist"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="14dp"
+            app:glassIcon="@drawable/ic_add"
+            app:glassText="Crear primera playlist"
+            app:glassVariant="primary" />
+    </com.example.ui.glass.GlassCard>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_playlists"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="10dp"
+        android:paddingBottom="150dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/collections_tabs_row" />
+
+    <!-- Relocated Floating Action Button above mini-player / nav dock -->
+    <com.example.ui.glass.AuroraGlassButton
+        android:id="@+id/btn_create_playlist"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="108dp"
+        android:contentDescription="Crear nueva colección"
+        app:glassIcon="@drawable/ic_add"
+        app:glassText="Nueva lista"
+        app:glassVariant="primary"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+</androidx.constraintlayout.widget.ConstraintLayout>

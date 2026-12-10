@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/aurora_ripple_highlight">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="?attr/auroraColorCardBottom"
+                android:startColor="?attr/auroraColorCard" />
+            <corners android:radius="22dp" />
+            <stroke
+                android:width="1dp"
+                android:color="?attr/auroraColorBorderSubtle" />
+        </shape>
+    </item>
+</ripple>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <TextView
+        style="@style/AuroraDisplayTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Añadir a playlist"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/add_playlist_track_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/plus_jakarta_sans"
+        android:maxLines="1"
+        android:textColor="?attr/auroraColorTextSecondary"
+        android:textSize="13sp" />
+
+    <com.example.ui.glass.AuroraGlassButton
+        android:id="@+id/btn_dialog_new_playlist"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="12dp"
+        app:glassIcon="@drawable/ic_add"
+        app:glassText="Crear nueva lista y añadir"
+        app:glassVariant="primary" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_pick_playlist"
+        android:layout_width="match_parent"
+        android:layout_height="240dp"
+        android:layout_marginTop="8dp" />
+</LinearLayout>

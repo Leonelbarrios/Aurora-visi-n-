@@ -1,0 +1,642 @@
+package com.example
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.core.PermissionHelper
+import com.example.databinding.ActivityMainBinding
+import com.example.domain.model.ThemePreference
+import com.example.domain.model.VideoItem
+import com.example.gaming.AuroraEngineMode
+import com.example.presentation.MainViewModel
+import com.example.ui.common.AuroraThemeColors
+import com.example.ui.common.ArtworkBinder
+import com.example.ui.common.AuroraHostNavigator
+import com.example.ui.control.AuroraControlCenterSheet
+import com.example.ui.equalizer.EqualizerFragment
+import com.example.ui.glass.AuroraGlassTier
+import com.example.ui.home.HomeFragment
+import com.example.ui.library.LibraryFragment
+import com.example.ui.player.NowPlayingFragment
+import com.example.ui.playlists.PlaylistDetailFragment
+import com.example.ui.playlists.PlaylistsFragment
+import com.example.ui.search.SearchFragment
+import com.example.ui.settings.SettingsCategoryFragment
+import com.example.ui.settings.SettingsFragment
+import com.example.ui.splash.AuroraSplashController
+import com.example.ui.video.VideoCollectionDetailFragment
+import com.example.ui.video.VideoPlayerActivity
+import com.example.ui.video.VideosFragment
+import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+class MainActivity : AppCompatActivity(), AuroraHostNavigator {
+
+    private enum class TopTab {
+        HOME, LIBRARY, VIDEOS, PLAYLISTS, SEARCH
+    }
+
+    private lateinit var binding: ActivityMainBinding
+    private val viewModel: MainViewModel by viewModels {
+        object : androidx.lifecycle.ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                return MainViewModel(application) as T
+            }
+        }
+    }
+
+    private var currentTab: TopTab = TopTab.HOME
+    private var appliedTheme: ThemePreference? = null
+    private var sysBarsTop: Int = 0
+    private var sysBarsBottom: Int = 0
+    private var lastIsFullScreen: Boolean = false
+    private val splashController = AuroraSplashController()
+    private val tabBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (supportFragmentManager.backStackEntryCount == 0 && currentTab != TopTab.HOME) {
+                selectTopTab(TopTab.HOME)
+            }
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onAudioPermissionResult(granted)
+        if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private val videoPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onVideoPermissionResult(granted)
+    }
+
+    private val safFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addSafFolder(uri)
+        }
+    }
+
+    private val videoSafFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addVideoSafFolder(uri)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val initialTheme = viewModel.prefs.value.themePreference
+        appliedTheme = initialTheme
+        val styleRes = resolveStyleForTheme(initialTheme)
+        setTheme(styleRes)
+
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val isLightTheme = styleRes == R.style.Theme_AuroraMusic_Light
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = isLightTheme
+            isAppearanceLightNavigationBars = isLightTheme
+        }
+
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        setupInsetsAndResponsiveChrome()
+        setupNavigationClicks()
+        setupMiniPlayer()
+
+        onBackPressedDispatcher.addCallback(this, tabBackCallback)
+
+        supportFragmentManager.addOnBackStackChangedListener {
+            syncOverlayChromeVisibility()
+        }
+
+        if (savedInstanceState != null) {
+            savedInstanceState.getString(STATE_CURRENT_TAB)?.let { saved ->
+                runCatching { TopTab.valueOf(saved) }.getOrNull()?.let { currentTab = it }
+            }
+            updateNavHighlights()
+            syncOverlayChromeVisibility()
+        } else {
+            selectTopTab(TopTab.HOME)
+            if (!hasPlayedLaunchSplash) {
+                hasPlayedLaunchSplash = true
+                splashController.start(
+                    overlay = binding.splashOverlay,
+                    logoCard = binding.splashLogoCard,
+                    outerHalo = binding.splashHaloOuter,
+                    innerHalo = binding.splashHaloInner,
+                    titleView = binding.splashTitle,
+                    subtitleView = binding.splashSubtitle,
+                    bars = listOf(binding.splashBar1, binding.splashBar2, binding.splashBar3),
+                    mode = viewModel.engineSpec.value.mode,
+                    onComplete = { }
+                )
+            }
+        }
+
+        observeAppState()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_CURRENT_TAB, currentTab.name)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.onForeground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.onBackground()
+    }
+
+    override fun onDestroy() {
+        if (::binding.isInitialized) {
+            splashController.cancel(binding.splashOverlay)
+        }
+        super.onDestroy()
+    }
+
+    private fun resolveStyleForTheme(theme: ThemePreference): Int {
+        return when (theme) {
+            ThemePreference.LIGHT -> R.style.Theme_AuroraMusic_Light
+            ThemePreference.DARK -> R.style.Theme_AuroraMusic
+            ThemePreference.SYSTEM -> {
+                val nightFlags = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                if (nightFlags == Configuration.UI_MODE_NIGHT_YES) R.style.Theme_AuroraMusic
+                else R.style.Theme_AuroraMusic_Light
+            }
+        }
+    }
+
+    private fun setupInsetsAndResponsiveChrome() {
+        val isWideTablet = resources.configuration.screenWidthDp >= 840
+        binding.navRailContainer.visibility = if (isWideTablet) View.VISIBLE else View.GONE
+        binding.glassNavBar.visibility = if (isWideTablet) View.GONE else View.VISIBLE
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
+            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            sysBarsTop = sysBars.top
+            sysBarsBottom = sysBars.bottom
+            binding.fragmentContainer.setPadding(0, sysBarsTop, 0, if (lastIsFullScreen) sysBarsBottom else 0)
+            binding.bottomChromeContainer.setPadding(
+                ArtworkBinder.dp(this, 14),
+                0,
+                ArtworkBinder.dp(this, 14),
+                sysBarsBottom + ArtworkBinder.dp(this, 10)
+            )
+            insets
+        }
+
+        binding.bottomChromeContainer.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            if (v.visibility == View.VISIBLE) {
+                val measuredHeight = (bottom - top).coerceAtLeast(0)
+                if (measuredHeight > 0) {
+                    viewModel.updateBottomChromeInset(measuredHeight + ArtworkBinder.dp(this, 8))
+                }
+            }
+        }
+    }
+
+    private fun setupNavigationClicks() {
+        binding.navHome.setOnClickListener { selectTopTab(TopTab.HOME) }
+        binding.navLibrary.setOnClickListener { selectTopTab(TopTab.LIBRARY) }
+        binding.navVideos.setOnClickListener { selectTopTab(TopTab.VIDEOS) }
+        binding.navPlaylists.setOnClickListener { selectTopTab(TopTab.PLAYLISTS) }
+        binding.navSearch.setOnClickListener { selectTopTab(TopTab.SEARCH) }
+
+        binding.railHome.setOnClickListener { selectTopTab(TopTab.HOME) }
+        binding.railLibrary.setOnClickListener { selectTopTab(TopTab.LIBRARY) }
+        binding.railVideos.setOnClickListener { selectTopTab(TopTab.VIDEOS) }
+        binding.railPlaylists.setOnClickListener { selectTopTab(TopTab.PLAYLISTS) }
+        binding.railSearch.setOnClickListener { selectTopTab(TopTab.SEARCH) }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupMiniPlayer() {
+        binding.miniFavorite.setOnClickListener {
+            val uri = viewModel.playbackState.value.currentTrack?.contentUri ?: return@setOnClickListener
+            viewModel.toggleFavorite(uri)
+        }
+        binding.miniPlayPause.setOnClickListener { viewModel.togglePlayPauseOrStart() }
+        binding.miniNext.setOnClickListener { viewModel.nextTrack() }
+        binding.miniPlayerCard.setOnClickListener { openNowPlayingScreen() }
+
+        val detector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onFling(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    velocityX: Float,
+                    velocityY: Float
+                ): Boolean {
+                    val start = e1 ?: return false
+                    val dx = e2.x - start.x
+                    val dy = e2.y - start.y
+                    if (abs(dx) > abs(dy) && abs(dx) > 80f) {
+                        if (dx < 0) viewModel.nextTrack() else viewModel.previousTrack()
+                        return true
+                    }
+                    return false
+                }
+            }
+        )
+        binding.miniPlayerCard.setOnTouchListener { _, event -> detector.onTouchEvent(event) }
+    }
+
+    /**
+     * Switches between the 4 primary tabs while preserving Fragment instances & scroll state via show/hide.
+     */
+    private fun selectTopTab(
+        tab: TopTab,
+        libraryInitialTab: String? = null,
+        libraryGroupFilter: String? = null,
+        collectionsShowVideo: Boolean? = null
+    ) {
+        currentTab = tab
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        }
+
+        val fm = supportFragmentManager
+        val tx = fm.beginTransaction()
+        if (viewModel.engineSpec.value.animationsEnabled) {
+            tx.setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
+        }
+
+        TopTab.entries.forEach { other ->
+            if (other != tab) {
+                fm.findFragmentByTag(other.name)?.let { frag ->
+                    if (!frag.isHidden) tx.hide(frag)
+                }
+            }
+        }
+
+        var target = fm.findFragmentByTag(tab.name)
+        if (target == null) {
+            target = when (tab) {
+                TopTab.HOME -> HomeFragment()
+                TopTab.LIBRARY -> LibraryFragment.newInstance(libraryInitialTab, libraryGroupFilter)
+                TopTab.VIDEOS -> VideosFragment()
+                TopTab.PLAYLISTS -> PlaylistsFragment.newInstance(collectionsShowVideo ?: false)
+                TopTab.SEARCH -> SearchFragment()
+            }
+            tx.add(R.id.fragment_container, target, tab.name)
+        } else {
+            tx.show(target)
+            if (tab == TopTab.LIBRARY && libraryInitialTab != null && target is LibraryFragment) {
+                target.selectExternalTab(libraryInitialTab, libraryGroupFilter)
+            } else if (tab == TopTab.PLAYLISTS && collectionsShowVideo != null && target is PlaylistsFragment) {
+                target.selectCollectionsTab(collectionsShowVideo)
+            }
+        }
+
+        tx.commitNowAllowingStateLoss()
+        updateNavHighlights()
+        syncOverlayChromeVisibility()
+    }
+
+    private fun openSecondaryScreen(fragment: Fragment, tag: String) {
+        val fm = supportFragmentManager
+        fm.executePendingTransactions()
+        val topVisible = fm.findFragmentById(R.id.fragment_container)
+        val topBackStackName = if (fm.backStackEntryCount > 0) {
+            fm.getBackStackEntryAt(fm.backStackEntryCount - 1).name
+        } else null
+        if ((topVisible?.tag == tag && topVisible.isVisible) || topBackStackName == tag) {
+            return
+        }
+        val tx = fm.beginTransaction()
+        if (viewModel.engineSpec.value.animationsEnabled) {
+            tx.setCustomAnimations(
+                android.R.anim.fade_in,
+                android.R.anim.fade_out,
+                android.R.anim.fade_in,
+                android.R.anim.fade_out
+            )
+        }
+        // Hide current visible primary tab or top secondary fragment so backstack overlays cleanly without overlapping touch targets
+        fm.findFragmentByTag(currentTab.name)?.let { if (!it.isHidden) tx.hide(it) }
+        topVisible?.let { if (!it.isHidden) tx.hide(it) }
+        tx.add(R.id.fragment_container, fragment, tag)
+            .addToBackStack(tag)
+            .commit()
+    }
+
+    private fun updateNavHighlights() {
+        val activeColor = AuroraThemeColors.resolve(this, R.attr.auroraColorAccent, R.color.aurora_ice_cyan)
+        val activeTextColor = AuroraThemeColors.resolve(this, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+        val mutedColor = AuroraThemeColors.resolve(this, R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+
+        fun styleTab(
+            isSelected: Boolean,
+            container: View,
+            icon: ImageView,
+            label: TextView,
+            railBtn: ImageView
+        ) {
+            container.setBackgroundResource(
+                if (isSelected) R.drawable.bg_pill_active else R.drawable.bg_nav_tab_idle
+            )
+            icon.setColorFilter(if (isSelected) activeColor else mutedColor)
+            label.setTextColor(if (isSelected) activeTextColor else mutedColor)
+            railBtn.setColorFilter(if (isSelected) activeColor else mutedColor)
+        }
+
+        styleTab(currentTab == TopTab.HOME, binding.navHome, binding.navHomeIcon, binding.navHomeLabel, binding.railHome)
+        styleTab(currentTab == TopTab.LIBRARY, binding.navLibrary, binding.navLibraryIcon, binding.navLibraryLabel, binding.railLibrary)
+        styleTab(currentTab == TopTab.VIDEOS, binding.navVideos, binding.navVideosIcon, binding.navVideosLabel, binding.railVideos)
+        styleTab(currentTab == TopTab.PLAYLISTS, binding.navPlaylists, binding.navPlaylistsIcon, binding.navPlaylistsLabel, binding.railPlaylists)
+        styleTab(currentTab == TopTab.SEARCH, binding.navSearch, binding.navSearchIcon, binding.navSearchLabel, binding.railSearch)
+    }
+
+    private fun syncOverlayChromeVisibility() {
+        val hasBackStack = supportFragmentManager.backStackEntryCount > 0
+        val current = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        val isFullScreen = hasBackStack ||
+            current is NowPlayingFragment ||
+            current is EqualizerFragment ||
+            current is SettingsFragment ||
+            current is SettingsCategoryFragment
+        val isWideTablet = resources.configuration.screenWidthDp >= 840
+        lastIsFullScreen = isFullScreen
+
+        binding.fragmentContainer.setPadding(0, sysBarsTop, 0, if (isFullScreen) sysBarsBottom else 0)
+        binding.bottomChromeContainer.visibility = if (isFullScreen) View.GONE else View.VISIBLE
+        binding.navRailContainer.visibility = if (!isFullScreen && isWideTablet) View.VISIBLE else View.GONE
+        binding.glassNavBar.visibility = if (!isFullScreen && !isWideTablet) View.VISIBLE else View.GONE
+        tabBackCallback.isEnabled = !hasBackStack && currentTab != TopTab.HOME
+        updateMiniPlayerVisibility(isFullScreen)
+    }
+
+    private fun updateMiniPlayerVisibility(isFullScreen: Boolean? = null) {
+        val full = isFullScreen ?: (supportFragmentManager.backStackEntryCount > 0)
+        val pb = viewModel.playbackState.value
+        val hasTrack = pb.currentTrack != null
+        val shouldShow = !full && hasTrack && (currentTab != TopTab.VIDEOS || pb.isPlaying)
+        binding.miniPlayerCard.visibility = if (shouldShow) View.VISIBLE else View.GONE
+    }
+
+    private fun observeAppState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.prefs.collect { prefs ->
+                        val prev = appliedTheme
+                        if (prev != null && prev != prefs.themePreference) {
+                            appliedTheme = prefs.themePreference
+                            recreate()
+                        }
+                        binding.uiBrightnessOverlay.alpha = (1f - prefs.uiBrightness).coerceIn(0f, 0.40f)
+                    }
+                }
+
+                launch {
+                    viewModel.engineSpec.collect { spec ->
+                        val isExtreme = spec.mode == AuroraEngineMode.GAMING_EXTREME
+                        val tier = AuroraGlassTier.fromEngineMode(spec.mode)
+                        if (isExtreme) {
+                            binding.rootContainer.setBackgroundColor(
+                                AuroraThemeColors.resolve(
+                                    this@MainActivity,
+                                    R.attr.auroraColorCanvas,
+                                    R.color.aurora_obsidian
+                                )
+                            )
+                        } else {
+                            binding.rootContainer.setBackgroundResource(R.drawable.bg_aurora_backdrop)
+                        }
+                        binding.glassNavBar.glassTier = tier
+                        binding.miniPlayerCard.glassTier = tier
+                    }
+                }
+
+                launch {
+                    viewModel.playbackState.collect { pb ->
+                        updateMiniPlayerVisibility()
+                        val track = pb.currentTrack
+                        if (track != null) {
+                            binding.miniTitle.text = track.title
+                            binding.miniArtist.text = track.artist
+                            binding.miniPlayPause.setImageResource(
+                                if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                            )
+                            val isFav = track.contentUri in viewModel.favoriteUris.value
+                            binding.miniFavorite.setImageResource(
+                                if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                            )
+                            binding.miniFavorite.setColorFilter(
+                                AuroraThemeColors.resolve(
+                                    this@MainActivity,
+                                    if (isFav) R.attr.auroraColorAccent else R.attr.auroraColorTextSecondary,
+                                    if (isFav) R.color.aurora_ice_cyan else R.color.aurora_muted_silver
+                                )
+                            )
+                            val dur = pb.durationMs.coerceAtLeast(1L)
+                            binding.miniProgress.progress =
+                                ((pb.positionMs * 1000L) / dur).toInt().coerceIn(0, 1000)
+                            ArtworkBinder.bind(
+                                imageView = binding.miniArtwork,
+                                trackUri = track.contentUri,
+                                artworkUri = track.artworkUri,
+                                artworkCache = viewModel.artworkCache,
+                                allowArtwork = viewModel.engineSpec.value.artworkAllowed,
+                                targetPx = 120
+                            )
+                        }
+                        pb.errorMessage?.let { msg ->
+                            Snackbar.make(binding.rootContainer, msg, Snackbar.LENGTH_SHORT).show()
+                            viewModel.clearPlaybackError()
+                        }
+                    }
+                }
+
+                launch {
+                    viewModel.favoriteUris.collect { favs ->
+                        val track = viewModel.playbackState.value.currentTrack ?: return@collect
+                        val isFav = track.contentUri in favs
+                        binding.miniFavorite.setImageResource(
+                            if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                        )
+                        binding.miniFavorite.setColorFilter(
+                            AuroraThemeColors.resolve(
+                                this@MainActivity,
+                                if (isFav) R.attr.auroraColorAccent else R.attr.auroraColorTextSecondary,
+                                if (isFav) R.color.aurora_ice_cyan else R.color.aurora_muted_silver
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun requestAudioPermission() {
+        audioPermissionLauncher.launch(PermissionHelper.requiredAudioPermission())
+    }
+
+    override fun requestVideoPermission() {
+        videoPermissionLauncher.launch(PermissionHelper.requiredVideoPermission())
+    }
+
+    override fun launchSafFolderPicker() {
+        safFolderLauncher.launch(null)
+    }
+
+    override fun launchVideoSafFolderPicker() {
+        videoSafFolderLauncher.launch(null)
+    }
+
+    override fun openLibraryScreen() {
+        selectTopTab(TopTab.LIBRARY)
+    }
+
+    override fun openVideosScreen() {
+        selectTopTab(TopTab.VIDEOS)
+    }
+
+    override fun openLibraryFolders() {
+        selectTopTab(TopTab.LIBRARY, libraryInitialTab = LibraryFragment.ARG_TAB_FOLDERS)
+    }
+
+    override fun openLibraryFavorites() {
+        selectTopTab(TopTab.LIBRARY, libraryInitialTab = LibraryFragment.ARG_TAB_FAVORITES)
+    }
+
+    override fun openLibraryAlbums() {
+        selectTopTab(TopTab.LIBRARY, libraryInitialTab = LibraryFragment.ARG_TAB_ALBUMS)
+    }
+
+    override fun openLibraryArtists() {
+        selectTopTab(TopTab.LIBRARY, libraryInitialTab = LibraryFragment.ARG_TAB_ARTISTS)
+    }
+
+    override fun openLibraryAlbumGroup(albumName: String) {
+        selectTopTab(
+            TopTab.LIBRARY,
+            libraryInitialTab = LibraryFragment.ARG_TAB_ALBUMS,
+            libraryGroupFilter = albumName
+        )
+    }
+
+    override fun openLibraryArtistGroup(artistName: String) {
+        selectTopTab(
+            TopTab.LIBRARY,
+            libraryInitialTab = LibraryFragment.ARG_TAB_ARTISTS,
+            libraryGroupFilter = artistName
+        )
+    }
+
+    override fun openPlaylistsScreen() {
+        selectTopTab(TopTab.PLAYLISTS, collectionsShowVideo = false)
+    }
+
+    override fun openCollectionsVideosTab() {
+        selectTopTab(TopTab.PLAYLISTS, collectionsShowVideo = true)
+    }
+
+    override fun openSearchScreen() {
+        selectTopTab(TopTab.SEARCH)
+    }
+
+    override fun openSettingsScreen() {
+        openSecondaryScreen(SettingsFragment(), "SETTINGS")
+    }
+
+    override fun openSettingsCategoryScreen(categoryKey: String) {
+        openSecondaryScreen(SettingsCategoryFragment.newInstance(categoryKey), "SETTINGS_$categoryKey")
+    }
+
+    override fun openControlCenter() {
+        if (supportFragmentManager.findFragmentByTag(AuroraControlCenterSheet.TAG) == null) {
+            AuroraControlCenterSheet().show(supportFragmentManager, AuroraControlCenterSheet.TAG)
+        }
+    }
+
+    override fun openNowPlayingScreen() {
+        openSecondaryScreen(NowPlayingFragment(), "NOW_PLAYING")
+    }
+
+    override fun openEqualizerScreen() {
+        openSecondaryScreen(EqualizerFragment(), "EQUALIZER")
+    }
+
+    override fun openPlaylistDetailScreen(playlistId: Long) {
+        openSecondaryScreen(PlaylistDetailFragment.newInstance(playlistId), "PLAYLIST_DETAIL")
+    }
+
+    override fun openVideoCollectionDetailScreen(collectionId: Long) {
+        openSecondaryScreen(
+            VideoCollectionDetailFragment.newInstance(collectionId),
+            "VIDEO_COLLECTION_DETAIL"
+        )
+    }
+
+    override fun openVideoPlayer(
+        video: VideoItem,
+        startFromBeginning: Boolean,
+        queue: List<VideoItem>
+    ) {
+        val resolvedQueue = queue.ifEmpty { viewModel.filteredVideos.value }
+        val uris = resolvedQueue.map { it.contentUri }.ifEmpty { listOf(video.contentUri) }
+        startActivity(
+            VideoPlayerActivity.createIntent(
+                context = this,
+                video = video,
+                startFromBeginning = startFromBeginning,
+                queueUris = uris
+            )
+        )
+    }
+
+    override fun navigateBack() {
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack()
+        } else {
+            onBackPressedDispatcher.onBackPressed()
+        }
+    }
+
+    companion object {
+        private const val STATE_CURRENT_TAB = "aurora_current_tab"
+        @Volatile
+        private var hasPlayedLaunchSplash = false
+    }
+}

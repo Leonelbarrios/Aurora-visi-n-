@@ -1,0 +1,494 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_aurora_backdrop">
+
+    <!-- Optional side navigation rail on expanded tablet layouts (5 primary destinations) -->
+    <LinearLayout
+        android:id="@+id/nav_rail_container"
+        android:layout_width="76dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_liquid_glass_nav"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingVertical="16dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageButton
+            android:id="@+id/rail_home"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginVertical="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nav_home"
+            android:src="@drawable/ic_home"
+            app:tint="?attr/auroraColorAccent" />
+
+        <ImageButton
+            android:id="@+id/rail_library"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginVertical="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nav_music"
+            android:src="@drawable/ic_music_note"
+            app:tint="?attr/auroraColorTextSecondary" />
+
+        <ImageButton
+            android:id="@+id/rail_videos"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginVertical="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nav_videos"
+            android:src="@drawable/ic_video"
+            app:tint="?attr/auroraColorTextSecondary" />
+
+        <ImageButton
+            android:id="@+id/rail_playlists"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginVertical="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nav_collections"
+            android:src="@drawable/ic_playlists"
+            app:tint="?attr/auroraColorTextSecondary" />
+
+        <ImageButton
+            android:id="@+id/rail_search"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginVertical="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nav_search"
+            android:src="@drawable/ic_search"
+            app:tint="?attr/auroraColorTextSecondary" />
+    </LinearLayout>
+
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/fragment_container"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/nav_rail_container"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Sleek Bottom Dock: Compact MiniPlayer + Modern 5-Tab Navigation -->
+    <LinearLayout
+        android:id="@+id/bottom_chrome_container"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp"
+        android:paddingBottom="10dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/nav_rail_container"
+        app:layout_constraintWidth_max="600dp">
+
+        <com.example.ui.glass.AuroraMiniPlayer
+            android:id="@+id/mini_player_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="10dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="6dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/mini_artwork"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="@drawable/bg_artwork_frame"
+                    android:contentDescription="Portada de pista actual"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/mini_title"
+                        style="@style/AuroraBodyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/mini_artist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:maxLines="1"
+                        android:textColor="?attr/auroraColorTextSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/mini_favorite"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Marcar favorita"
+                    android:src="@drawable/ic_favorite_border"
+                    app:tint="?attr/auroraColorTextSecondary" />
+
+                <ImageButton
+                    android:id="@+id/mini_play_pause"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_circle_primary"
+                    android:contentDescription="Reproducir o pausar"
+                    android:src="@drawable/ic_play"
+                    app:tint="@color/aurora_soft_white" />
+
+                <ImageButton
+                    android:id="@+id/mini_next"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Siguiente pista"
+                    android:src="@drawable/ic_next"
+                    app:tint="?attr/auroraColorTextPrimary" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/mini_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:layout_marginTop="6dp"
+                android:max="1000"
+                android:progress="0"
+                android:progressBackgroundTint="?attr/auroraColorBorderSubtle"
+                android:progressTint="?attr/auroraColorAccent" />
+        </com.example.ui.glass.AuroraMiniPlayer>
+
+        <!-- Modern Docked 5-Tab Navigation Bar: Inicio · Música · Vídeos · Colecciones · Buscar -->
+        <com.example.ui.glass.AuroraGlassBottomBar
+            android:id="@+id/glass_nav_bar"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="6dp"
+            android:weightSum="5">
+
+            <LinearLayout
+                android:id="@+id/nav_home"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_active"
+                android:clickable="true"
+                android:contentDescription="@string/nav_home"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/nav_home_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_home"
+                    app:tint="?attr/auroraColorAccent" />
+
+                <TextView
+                    android:id="@+id/nav_home_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="1dp"
+                    android:text="@string/nav_home"
+                    android:textColor="?attr/auroraColorTextPrimary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/nav_library"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:contentDescription="@string/nav_music"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/nav_library_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_music_note"
+                    app:tint="?attr/auroraColorTextSecondary" />
+
+                <TextView
+                    android:id="@+id/nav_library_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="1dp"
+                    android:text="@string/nav_music"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/nav_videos"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:contentDescription="@string/nav_videos"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/nav_videos_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_video"
+                    app:tint="?attr/auroraColorTextSecondary" />
+
+                <TextView
+                    android:id="@+id/nav_videos_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="1dp"
+                    android:text="@string/nav_videos"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/nav_playlists"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:contentDescription="@string/nav_collections"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/nav_playlists_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_playlists"
+                    app:tint="?attr/auroraColorTextSecondary" />
+
+                <TextView
+                    android:id="@+id/nav_playlists_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="1dp"
+                    android:text="@string/nav_collections"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/nav_search"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:contentDescription="@string/nav_search"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/nav_search_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_search"
+                    app:tint="?attr/auroraColorTextSecondary" />
+
+                <TextView
+                    android:id="@+id/nav_search_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="1dp"
+                    android:text="@string/nav_search"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </com.example.ui.glass.AuroraGlassBottomBar>
+    </LinearLayout>
+
+    <!-- Non-intrusive internal UI brightness dimmer overlay (no WRITE_SETTINGS needed) -->
+    <View
+        android:id="@+id/ui_brightness_overlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:alpha="0"
+        android:background="@android:color/black"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Animated Liquid Glass Launch Screen (Aurora Visión) -->
+    <FrameLayout
+        android:id="@+id/splash_overlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@drawable/bg_aurora_backdrop"
+        android:clickable="true"
+        android:elevation="24dp"
+        android:focusable="true"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp">
+
+            <FrameLayout
+                android:layout_width="180dp"
+                android:layout_height="180dp">
+
+                <View
+                    android:id="@+id/splash_halo_outer"
+                    android:layout_width="174dp"
+                    android:layout_height="174dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_splash_halo_outer" />
+
+                <View
+                    android:id="@+id/splash_halo_inner"
+                    android:layout_width="142dp"
+                    android:layout_height="142dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_splash_halo_inner" />
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/splash_logo_card"
+                    android:layout_width="106dp"
+                    android:layout_height="106dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/app_name"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/img_aurora_vision_logo"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkLarge" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/splash_title"
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:letterSpacing="0.14"
+                android:text="AURORA VISIÓN"
+                android:textSize="24sp" />
+
+            <TextView
+                android:id="@+id/splash_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.12"
+                android:text="MÚSICA &amp; VÍDEO · LIQUID GLASS"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11.5sp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="22dp"
+                android:layout_marginTop="20dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/splash_bar_1"
+                    android:layout_width="4dp"
+                    android:layout_height="14dp"
+                    android:layout_marginHorizontal="4dp"
+                    android:background="@drawable/bg_circle_primary" />
+
+                <View
+                    android:id="@+id/splash_bar_2"
+                    android:layout_width="4dp"
+                    android:layout_height="18dp"
+                    android:layout_marginHorizontal="4dp"
+                    android:background="@drawable/bg_circle_primary" />
+
+                <View
+                    android:id="@+id/splash_bar_3"
+                    android:layout_width="4dp"
+                    android:layout_height="14dp"
+                    android:layout_marginHorizontal="4dp"
+                    android:background="@drawable/bg_circle_primary" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,0 +1,304 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/videos_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingTop="12dp">
+
+    <!-- Header: Back (when folder drill-down) + Vídeos Title + Live Count Pill -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+
+        <com.example.ui.glass.AuroraGlassIconButton
+            android:id="@+id/btn_videos_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="Volver a carpetas"
+            android:src="@drawable/ic_back"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/videos_title_icon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_video"
+            app:tint="?attr/auroraColorAccent" />
+
+        <TextView
+            android:id="@+id/videos_title"
+            style="@style/AuroraDisplayTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Vídeos"
+            android:textSize="26sp" />
+
+        <TextView
+            android:id="@+id/videos_count_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_badge_pill"
+            android:ellipsize="end"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:maxLines="1"
+            android:maxWidth="160dp"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp"
+            android:text="0 vídeos"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/videos_scanning_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="6dp"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <!-- Category Filter Chips: Todos · Carpetas · Recientes · Favoritos · Continuar -->
+    <HorizontalScrollView
+        android:id="@+id/videos_tabs_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp">
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_video_all"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:glassSelected="true"
+                app:glassText="Todos" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_video_folders"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Carpetas" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_video_recent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Recientes" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_video_favorites"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Favoritos" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_video_continue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Continuar" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Utility Bar: View/Sort Summary or Drill Play + Search · Sort · Grid/List · More -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingEnd="6dp">
+
+            <TextView
+                android:id="@+id/videos_mode_summary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:maxLines="1"
+                android:text="Cuadrícula · Más recientes"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12sp" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_videos_drill_play"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:visibility="gone"
+                app:glassIcon="@drawable/ic_play"
+                app:glassText="Reproducir"
+                app:glassVariant="primary" />
+        </FrameLayout>
+
+        <com.example.ui.glass.AuroraGlassIconButton
+            android:id="@+id/btn_videos_search"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="Buscar vídeos"
+            android:src="@drawable/ic_search" />
+
+        <com.example.ui.glass.AuroraGlassIconButton
+            android:id="@+id/btn_videos_sort"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Ordenar vídeos"
+            android:src="@drawable/ic_sort" />
+
+        <com.example.ui.glass.AuroraGlassIconButton
+            android:id="@+id/btn_videos_view_mode"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Cambiar vista cuadrícula o lista"
+            android:src="@drawable/ic_list_view" />
+
+        <com.example.ui.glass.AuroraGlassIconButton
+            android:id="@+id/btn_videos_more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Más opciones de vídeos"
+            android:src="@drawable/ic_more" />
+    </LinearLayout>
+
+    <!-- Collapsible Inline Search -->
+    <com.example.ui.glass.AuroraGlassCard
+        android:id="@+id/videos_search_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="4dp"
+        android:paddingVertical="2dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_search"
+            app:tint="?attr/auroraColorAccent" />
+
+        <EditText
+            android:id="@+id/videos_search_input"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:hint="Filtrar por título o carpeta…"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:textColor="?attr/auroraColorTextPrimary"
+            android:textColorHint="?attr/auroraColorTextSecondary"
+            android:textSize="13sp" />
+
+        <ImageButton
+            android:id="@+id/btn_videos_search_clear"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Limpiar búsqueda"
+            android:src="@drawable/ic_close"
+            android:visibility="gone"
+            app:tint="?attr/auroraColorTextSecondary" />
+    </com.example.ui.glass.AuroraGlassCard>
+
+    <!-- Contextual Empty / Permission Card -->
+    <com.example.ui.glass.AuroraGlassCard
+        android:id="@+id/videos_empty_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="14dp"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/videos_empty_title"
+            style="@style/AuroraDisplayTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Biblioteca de vídeo local"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/videos_empty_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:text="Concede permiso de vídeo o selecciona una carpeta local para explorar tus vídeos sin conexión."
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_videos_grant_permission"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                app:glassText="Conceder permiso"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_videos_pick_folder"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                app:glassText="Elegir carpeta"
+                app:glassVariant="secondary" />
+        </LinearLayout>
+    </com.example.ui.glass.AuroraGlassCard>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_videos"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingHorizontal="9dp"
+        android:paddingBottom="130dp" />
+</LinearLayout>

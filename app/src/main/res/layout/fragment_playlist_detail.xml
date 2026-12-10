@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/playlist_detail_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingTop="12dp">
+
+    <!-- Minimal Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp">
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_detail_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="Volver"
+            android:src="@drawable/ic_back" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/detail_playlist_name"
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textSize="22sp" />
+
+            <TextView
+                android:id="@+id/detail_playlist_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:maxLines="1"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <com.example.ui.glass.AuroraGlassIconButton
+            android:id="@+id/btn_detail_more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="Opciones de lista"
+            android:src="@drawable/ic_more" />
+    </LinearLayout>
+
+    <!-- Relocated 3-Button Action Dock (Play · Aleatorio · Añadir) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <com.example.ui.glass.GlassButton
+            android:id="@+id/btn_detail_play"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1.15"
+            app:glassIcon="@drawable/ic_play"
+            app:glassText="Sonar"
+            app:glassVariant="primary" />
+
+        <com.example.ui.glass.GlassButton
+            android:id="@+id/btn_detail_shuffle"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            app:glassIcon="@drawable/ic_shuffle"
+            app:glassText="Azar"
+            app:glassVariant="secondary" />
+
+        <com.example.ui.glass.GlassButton
+            android:id="@+id/btn_detail_add_tracks"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            app:glassIcon="@drawable/ic_add"
+            app:glassText="Añadir"
+            app:glassVariant="secondary" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/detail_empty_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="28dp"
+        android:fontFamily="@font/plus_jakarta_sans"
+        android:gravity="center"
+        android:text="Esta lista está vacía. Toca 'Añadir' para agregar pistas locales."
+        android:textColor="?attr/auroraColorTextSecondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_playlist_tracks"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="130dp" />
+</LinearLayout>
