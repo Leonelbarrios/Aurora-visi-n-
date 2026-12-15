@@ -7,6 +7,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AuroraApplication
 import com.example.core.PermissionHelper
+import com.example.data.local.AuroraDatabase
+import com.example.domain.model.AuroraAccentStyle
+import com.example.domain.model.AuroraBackdropStyle
+import com.example.domain.model.AuroraCornerStyle
+import com.example.domain.model.AuroraSplashStyle
+import com.example.domain.model.AuroraUiDensity
 import com.example.domain.model.AlbumGroup
 import com.example.domain.model.ArtistGroup
 import com.example.domain.model.EqualizerPreset
@@ -15,6 +21,7 @@ import com.example.domain.model.GamingProfile
 import com.example.domain.model.GenreGroup
 import com.example.domain.model.InterruptionPolicy
 import com.example.domain.model.MemoryTelemetry
+import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.domain.model.PlaybackUiState
 import com.example.domain.model.Playlist
 import com.example.domain.model.ThemePreference
@@ -27,6 +34,7 @@ import com.example.domain.model.VideoItem
 import com.example.domain.model.VideoOrientationMode
 import com.example.domain.model.VideoSortOrder
 import com.example.domain.model.VisualQuality
+import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.gaming.AuroraEngineMode
 import com.example.gaming.AuroraGamingEngine
 import com.example.gaming.GamingEngineSpec
@@ -450,6 +458,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             playback.syncBalance(effectiveBalance)
         }
 
+        // Keep runtime personalization synchronized immediately
+        viewModelScope.launch {
+            prefs.collect { snap ->
+                AuroraPersonalizationRuntime.syncFromPrefs(snap)
+            }
+        }
+
         // Keep controller track lookup updated and restore last session once when idle
         viewModelScope.launch {
             allTracks.collect { tracks ->
@@ -457,7 +472,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!sessionRestoreAttempted && tracks.isNotEmpty()) {
                     sessionRestoreAttempted = true
                     val snap = preferences.getSnapshot()
-                    playback.restoreLastSessionIfAvailable(tracks, snap.lastTrackUri, snap.lastPositionMs)
+                    if (snap.autoResumeOnStart) {
+                        playback.restoreLastSessionIfAvailable(tracks, snap.lastTrackUri, snap.lastPositionMs)
+                    }
                 }
             }
         }
@@ -483,6 +500,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onBackground() {
         playback.onUiVisibilityChanged(false)
+        playback.disconnectIfIdle()
     }
 
     fun onAudioPermissionResult(granted: Boolean) {
@@ -618,7 +636,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun shuffleUpcomingQueue() = playback.shuffleUpcomingQueue()
     fun clearUpcomingQueue() = playback.clearUpcomingQueue()
     fun startSleepTimer(minutes: Int) = playback.startSleepTimer(minutes)
+    fun toggleSleepAfterCurrentTrack() = playback.toggleSleepAfterCurrentTrack()
     fun cancelSleepTimer() = playback.cancelSleepTimer()
+    fun setAudioPlaybackSpeed(speed: Float) = playback.setPlaybackSpeed(speed)
+    fun setSkipSilenceEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setSkipSilenceEnabled(enabled)
+            playback.syncSkipSilence(enabled)
+        }
+    }
+    fun setAutoResumeOnStart(enabled: Boolean) {
+        viewModelScope.launch { preferences.setAutoResumeOnStart(enabled) }
+    }
     fun clearPlaybackError() = playback.clearError()
 
     // Favorites & Playlists
@@ -811,11 +840,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         userOverrodeGamingProfile = true
         gamingController.applyProfile(profile)
         gamingEngine.syncFromProfile(profile)
+        val saved = prefs.value
         if (profile == GamingProfile.EXTREME) {
             eqManager.applyConfig(eqState.value.copy(enabled = false))
             playback.syncBalance(0f)
+            playback.syncSkipSilence(false)
         } else {
-            val saved = prefs.value
             eqManager.applyConfig(
                 eqState.value.copy(
                     enabled = saved.eqEnabled,
@@ -827,11 +857,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
             playback.syncBalance(saved.eqBalance)
+            playback.syncSkipSilence(saved.skipSilenceEnabled)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.setGamingProfile(profile)
+            if (profile != GamingProfile.OFF) {
+                AuroraDatabase.getInstance(app).shrinkMemory()
+            }
         }
         refreshMemoryTelemetry()
-        viewModelScope.launch {
-            preferences.setGamingProfile(profile)
-        }
     }
 
     fun setEngineMode(mode: AuroraEngineMode) {
@@ -854,6 +888,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemePreference(theme: ThemePreference) {
         viewModelScope.launch { preferences.setThemePreference(theme) }
+    }
+
+    fun setAccentStyle(accent: AuroraAccentStyle) {
+        viewModelScope.launch { preferences.setAccentStyle(accent) }
+    }
+
+    fun setBackdropStyle(backdrop: AuroraBackdropStyle) {
+        viewModelScope.launch { preferences.setBackdropStyle(backdrop) }
+    }
+
+    fun setGlassSurfaceAlpha(alpha: Float) {
+        viewModelScope.launch { preferences.setGlassSurfaceAlpha(alpha) }
+    }
+
+    fun setCornerStyle(corner: AuroraCornerStyle) {
+        viewModelScope.launch { preferences.setCornerStyle(corner) }
+    }
+
+    fun setUiDensity(density: AuroraUiDensity) {
+        viewModelScope.launch { preferences.setUiDensity(density) }
+    }
+
+    fun setArtworkStyle(style: NowPlayingArtworkStyle) {
+        viewModelScope.launch { preferences.setArtworkStyle(style) }
+    }
+
+    fun setSplashStyle(style: AuroraSplashStyle) {
+        viewModelScope.launch { preferences.setSplashStyle(style) }
+    }
+
+    fun setNavLabelsVisible(visible: Boolean) {
+        viewModelScope.launch { preferences.setNavLabelsVisible(visible) }
+    }
+
+    fun setMiniArtworkVisible(visible: Boolean) {
+        viewModelScope.launch { preferences.setMiniArtworkVisible(visible) }
+    }
+
+    fun setSpecularBordersEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setSpecularBordersEnabled(enabled) }
+    }
+
+    fun applyPersonalizationPreset(
+        theme: ThemePreference,
+        accent: AuroraAccentStyle,
+        backdrop: AuroraBackdropStyle,
+        glassAlpha: Float,
+        corner: AuroraCornerStyle,
+        density: AuroraUiDensity,
+        artworkStyle: NowPlayingArtworkStyle,
+        splashStyle: AuroraSplashStyle
+    ) {
+        viewModelScope.launch {
+            preferences.applyPersonalizationPreset(
+                theme = theme,
+                accent = accent,
+                backdrop = backdrop,
+                glassAlpha = glassAlpha,
+                corner = corner,
+                density = density,
+                artworkStyle = artworkStyle,
+                splashStyle = splashStyle
+            )
+        }
+    }
+
+    fun resetPersonalizationDefaults() {
+        viewModelScope.launch { preferences.resetPersonalizationDefaults() }
     }
 
     fun setVisualQuality(quality: VisualQuality) {
@@ -951,6 +1053,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearArtworkCache() {
         artworkCache.clearAll()
         refreshMemoryTelemetry()
+    }
+
+    fun optimizeMemoryNow() {
+        artworkCache.clearAll()
+        playback.disconnectIfIdle()
+        viewModelScope.launch(Dispatchers.IO) {
+            AuroraDatabase.getInstance(app).shrinkMemory()
+            _memoryTelemetry.value = memoryMonitor.captureTelemetry(gamingConfig.value.profile)
+        }
     }
 
     fun evictTrackArtwork(track: Track) {

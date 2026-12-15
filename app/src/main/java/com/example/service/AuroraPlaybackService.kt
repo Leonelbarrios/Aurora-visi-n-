@@ -64,6 +64,8 @@ class AuroraPlaybackService : MediaSessionService() {
         const val ARG_POLICY = "policy"
         const val CMD_SET_BALANCE = "aurora.cmd.SET_BALANCE"
         const val ARG_BALANCE = "balance"
+        const val CMD_SET_SKIP_SILENCE = "aurora.cmd.SET_SKIP_SILENCE"
+        const val ARG_SKIP_SILENCE = "skip_silence"
         const val CMD_TOGGLE_FAVORITE = "aurora.cmd.TOGGLE_FAVORITE"
         const val CMD_TOGGLE_GAMING = "aurora.cmd.TOGGLE_GAMING"
         const val CMD_STOP_PLAYBACK = "aurora.cmd.STOP_PLAYBACK"
@@ -340,6 +342,8 @@ class AuroraPlaybackService : MediaSessionService() {
             stereoBalanceProcessor.setForcedBypass(isExtreme)
             stereoBalanceProcessor.setBalance(if (isExtreme) 0f else prefs.eqBalance)
             player.volume = userDesiredVolume
+            player.skipSilenceEnabled = prefs.skipSilenceEnabled && !isExtreme
+            player.setPlaybackSpeed(prefs.audioPlaybackSpeed)
             player.shuffleModeEnabled = prefs.shuffleEnabled
             player.repeatMode = when (prefs.repeatMode) {
                 AuroraRepeatMode.OFF -> Player.REPEAT_MODE_OFF
@@ -376,11 +380,15 @@ class AuroraPlaybackService : MediaSessionService() {
                 .distinctUntilChanged()
                 .collect { mode ->
                     val isExtreme = mode == AuroraEngineMode.GAMING_EXTREME
+                    val snap = app.preferences.getSnapshot()
                     stereoBalanceProcessor.setForcedBypass(isExtreme)
                     if (isExtreme) {
                         stereoBalanceProcessor.setBalance(0f)
+                        exoPlayer?.skipSilenceEnabled = false
+                        app.artworkCache.clearAll()
                     } else {
-                        stereoBalanceProcessor.setBalance(app.preferences.getSnapshot().eqBalance)
+                        stereoBalanceProcessor.setBalance(snap.eqBalance)
+                        exoPlayer?.skipSilenceEnabled = snap.skipSilenceEnabled
                     }
                     refreshNotificationActions(app)
                 }
@@ -427,6 +435,7 @@ class AuroraPlaybackService : MediaSessionService() {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(CMD_SET_INTERRUPTION_POLICY, Bundle.EMPTY))
                 .add(SessionCommand(CMD_SET_BALANCE, Bundle.EMPTY))
+                .add(SessionCommand(CMD_SET_SKIP_SILENCE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_TOGGLE_GAMING, Bundle.EMPTY))
                 .add(SessionCommand(CMD_STOP_PLAYBACK, Bundle.EMPTY))
@@ -461,6 +470,11 @@ class AuroraPlaybackService : MediaSessionService() {
                     val isExtreme = app.gamingEngine.engineSpec.value.mode == AuroraEngineMode.GAMING_EXTREME
                     stereoBalanceProcessor.setForcedBypass(isExtreme)
                     stereoBalanceProcessor.setBalance(if (isExtreme) 0f else balance)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                CMD_SET_SKIP_SILENCE -> {
+                    val enabled = args.getBoolean(ARG_SKIP_SILENCE, false)
+                    exoPlayer?.skipSilenceEnabled = enabled
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 CMD_TOGGLE_FAVORITE -> {
@@ -623,9 +637,13 @@ class AuroraPlaybackService : MediaSessionService() {
         val app = application as AuroraApplication
         exoPlayer?.let { player ->
             val uri = player.currentMediaItem?.mediaId
-            val pos = player.currentPosition
-            kotlinx.coroutines.runBlocking(Dispatchers.IO) {
-                app.preferences.saveLastPlayback(uri, pos)
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            if (uri != null) {
+                kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeoutOrNull(750L) {
+                        app.preferences.saveLastPlayback(uri, pos)
+                    }
+                }
             }
             player.release()
         }

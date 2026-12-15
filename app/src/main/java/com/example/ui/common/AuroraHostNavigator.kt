@@ -20,6 +20,8 @@ interface AuroraHostNavigator {
     fun openSearchScreen()
     fun openSettingsScreen()
     fun openSettingsCategoryScreen(categoryKey: String)
+    fun openPersonalizationScreen()
+    fun replayCosmicSplash()
     fun openControlCenter()
     fun openNowPlayingScreen()
     fun openEqualizerScreen()

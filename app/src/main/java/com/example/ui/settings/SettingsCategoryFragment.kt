@@ -29,6 +29,7 @@ import com.example.domain.model.VideoOrientationMode
 import com.example.domain.model.VisualQuality
 import com.example.gaming.AuroraEngineMode
 import com.example.presentation.MainViewModel
+import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.common.AuroraThemeColors
 import com.example.ui.common.AuroraHostNavigator
 import com.example.ui.glass.AuroraGlassTier
@@ -51,7 +52,8 @@ class SettingsCategoryFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        categoryKey = arguments?.getString(ARG_CATEGORY) ?: CAT_APPEARANCE
+        val raw = arguments?.getString(ARG_CATEGORY) ?: CAT_APPEARANCE
+        categoryKey = if (raw == "video") CAT_VIDEO_PLAYER else raw
     }
 
     override fun onCreateView(
@@ -148,20 +150,37 @@ class SettingsCategoryFragment : Fragment() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
         })
 
+        binding.btnOpenFullPersonalization.setOnClickListener {
+            navigator?.openPersonalizationScreen()
+        }
+
         // 2. Reproducción
         binding.chipTimer15.setOnClickListener { viewModel.startSleepTimer(15) }
         binding.chipTimer30.setOnClickListener { viewModel.startSleepTimer(30) }
         binding.chipTimer45.setOnClickListener { viewModel.startSleepTimer(45) }
         binding.chipTimer60.setOnClickListener { viewModel.startSleepTimer(60) }
         binding.chipTimerCancel.setOnClickListener { viewModel.cancelSleepTimer() }
+        binding.chipTimerTrackEnd.setOnClickListener { viewModel.toggleSleepAfterCurrentTrack() }
 
-        // 3. Audio Focus
+        binding.chipAudSpeed085.setOnClickListener { viewModel.setAudioPlaybackSpeed(0.85f) }
+        binding.chipAudSpeed100.setOnClickListener { viewModel.setAudioPlaybackSpeed(1.0f) }
+        binding.chipAudSpeed125.setOnClickListener { viewModel.setAudioPlaybackSpeed(1.25f) }
+        binding.chipAudSpeed150.setOnClickListener { viewModel.setAudioPlaybackSpeed(1.5f) }
+
+        binding.switchAutoResumeStart.setOnCheckedChangeListener { _, checked ->
+            if (!syncingUi) viewModel.setAutoResumeOnStart(checked)
+        }
+
+        // 3. Audio Focus y silencio
         binding.chipFocusDuck.setOnClickListener { viewModel.setInterruptionPolicy(InterruptionPolicy.DUCK_VOLUME) }
         binding.chipFocusPauseResume.setOnClickListener {
             viewModel.setInterruptionPolicy(InterruptionPolicy.PAUSE_AND_RESUME)
         }
         binding.chipFocusManual.setOnClickListener {
             viewModel.setInterruptionPolicy(InterruptionPolicy.PAUSE_MANUAL_RESUME)
+        }
+        binding.switchSkipSilence.setOnCheckedChangeListener { _, checked ->
+            if (!syncingUi) viewModel.setSkipSilenceEnabled(checked)
         }
 
         // 4A. Reproductor de vídeo
@@ -235,18 +254,34 @@ class SettingsCategoryFragment : Fragment() {
             viewModel.clearArtworkCache()
             Snackbar.make(binding.root, "Caché de carátulas liberada", Snackbar.LENGTH_SHORT).show()
         }
+        binding.btnOptimizeRamNow.setOnClickListener {
+            viewModel.optimizeMemoryNow()
+            Snackbar.make(binding.root, "RAM compactada y caché liberada", Snackbar.LENGTH_SHORT).show()
+        }
 
         // 9. Almacenamiento
         binding.btnSettingsAddSaf.setOnClickListener { navigator?.launchSafFolderPicker() }
         binding.btnSettingsGrantPermission.setOnClickListener { navigator?.requestAudioPermission() }
 
-        // 10. Hardware Info
+        // 10. Hardware Info & Reset
         val hw = DeviceTierHelper.inspect(requireContext())
         binding.settingsAboutHardware.text =
-            "Aurora Visión 1.0.0 — Ultra Light Edition\n" +
+            "Aurora Music Player 1.0.0 — Ultra Light Edition\n" +
                 "Hardware detectado: RAM ${hw.totalRamMb} MB · SDK ${Build.VERSION.SDK_INT}\n" +
                 "Perfil recomendado: ${if (hw.recommendedUltraLight) "Ultra Ligero (A10 / Low-RAM)" else "Estándar"}\n" +
                 "100% sin conexión · Sin permisos de red · Sin anuncios."
+
+        binding.btnSettingsResetDefaults.setOnClickListener {
+            GlassDialog.builder(requireContext())
+                .setTitle("Restablecer interfaz")
+                .setMessage("¿Restaurar colores, transparencia Liquid Glass y estilo de carátula a sus valores originales?")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Restablecer") { _, _ ->
+                    viewModel.resetPersonalizationDefaults()
+                    Snackbar.make(binding.root, "Interfaz restablecida", Snackbar.LENGTH_SHORT).show()
+                }
+                .show()
+        }
     }
 
     private fun openSystemNotificationSettings() {
@@ -286,6 +321,16 @@ class SettingsCategoryFragment : Fragment() {
                         binding.btnSettingsAddVideoSaf.glassTier = tier
                         binding.btnSettingsGrantVideoPermission.glassTier = tier
                         binding.btnSettingsClearVideoHistory.glassTier = tier
+                        binding.btnOpenFullPersonalization.glassTier = tier
+                        binding.btnSettingsResetDefaults.glassTier = tier
+                        binding.btnClearArtworkCache.glassTier = tier
+                        binding.btnOptimizeRamNow.glassTier = tier
+
+                        AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.settingsCategoryRoot,
+                            spec.mode,
+                            viewModel.prefs.value.backdropStyle
+                        )
 
                         binding.settingsGamingDesc.text = when (spec.mode) {
                             AuroraEngineMode.PREMIUM_MODE ->
@@ -300,6 +345,23 @@ class SettingsCategoryFragment : Fragment() {
 
                 launch {
                     viewModel.prefs.collect { prefs ->
+                        AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.settingsCategoryRoot,
+                            viewModel.engineSpec.value.mode,
+                            prefs.backdropStyle
+                        )
+                        binding.settingsCardAppearance.refreshPersonalization()
+                        binding.settingsCardPlayback.refreshPersonalization()
+                        binding.settingsCardAudio.refreshPersonalization()
+                        binding.settingsCardVideoPlayer.refreshPersonalization()
+                        binding.settingsCardVideoLibrary.refreshPersonalization()
+                        binding.settingsCardGaming.refreshPersonalization()
+                        binding.settingsCardLibrary.refreshPersonalization()
+                        binding.settingsCardNotifications.refreshPersonalization()
+                        binding.settingsCardPerformance.refreshPersonalization()
+                        binding.settingsCardStorage.refreshPersonalization()
+                        binding.settingsCardAbout.refreshPersonalization()
+
                         syncingUi = true
                         binding.chipSetPremium.isSelected = prefs.gamingProfile == GamingProfile.OFF
                         binding.chipSetBalanced.isSelected = prefs.gamingProfile == GamingProfile.BALANCED
@@ -342,6 +404,13 @@ class SettingsCategoryFragment : Fragment() {
                         val pct = (prefs.uiBrightness * 100).toInt().coerceIn(60, 100)
                         binding.settingsBrightnessSlider.progress = pct - 60
                         binding.settingsBrightnessValue.text = "${pct}%"
+
+                        binding.chipAudSpeed085.isSelected = abs(prefs.audioPlaybackSpeed - 0.85f) < 0.05f
+                        binding.chipAudSpeed100.isSelected = abs(prefs.audioPlaybackSpeed - 1.0f) < 0.05f
+                        binding.chipAudSpeed125.isSelected = abs(prefs.audioPlaybackSpeed - 1.25f) < 0.05f
+                        binding.chipAudSpeed150.isSelected = abs(prefs.audioPlaybackSpeed - 1.5f) < 0.05f
+                        binding.switchAutoResumeStart.isChecked = prefs.autoResumeOnStart
+                        binding.switchSkipSilence.isChecked = prefs.skipSilenceEnabled
                         syncingUi = false
 
                         renderSafFolders(binding.settingsSafList, prefs.safFolderUris) { uri ->
@@ -428,16 +497,17 @@ class SettingsCategoryFragment : Fragment() {
                 launch {
                     viewModel.playbackState.collect { pb ->
                         val remaining = pb.sleepTimerRemainingMs
-                        binding.settingsSleepTitle.text = if (remaining > 0L) {
-                            "Temporizador (${FormatUtils.formatDuration(remaining)})"
-                        } else {
-                            "Temporizador y reanudación"
+                        binding.settingsSleepTitle.text = when {
+                            pb.sleepAfterCurrentTrack -> "Se detendrá al terminar pista actual"
+                            remaining > 0L -> "Temporizador (${FormatUtils.formatDuration(remaining)})"
+                            else -> "Temporizador y reanudación"
                         }
                         binding.chipTimer15.isSelected = remaining in 1L..900_000L
                         binding.chipTimer30.isSelected = remaining in 900_001L..1_800_000L
                         binding.chipTimer45.isSelected = remaining in 1_800_001L..2_700_000L
                         binding.chipTimer60.isSelected = remaining > 2_700_000L
-                        binding.chipTimerCancel.isSelected = remaining == 0L
+                        binding.chipTimerTrackEnd.isSelected = pb.sleepAfterCurrentTrack
+                        binding.chipTimerCancel.isSelected = remaining == 0L && !pb.sleepAfterCurrentTrack
 
                         binding.settingsResumeStatus.text = pb.currentTrack?.let {
                             "Pista actual: ${it.title} · ${it.artist}"

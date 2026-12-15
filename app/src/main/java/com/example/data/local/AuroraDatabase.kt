@@ -194,6 +194,12 @@ interface AuroraDao {
 abstract class AuroraDatabase : RoomDatabase() {
     abstract fun auroraDao(): AuroraDao
 
+    fun shrinkMemory() {
+        runCatching {
+            openHelper.writableDatabase.query("PRAGMA shrink_memory").close()
+        }
+    }
+
     companion object {
         @Volatile
         private var instance: AuroraDatabase? = null

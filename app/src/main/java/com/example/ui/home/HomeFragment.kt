@@ -177,8 +177,9 @@ class HomeFragment : Fragment() {
         binding.btnHomeOpenMusic.setOnClickListener { navigator?.openLibraryScreen() }
         binding.btnHomeOpenVideos.setOnClickListener { navigator?.openVideosScreen() }
 
-        // C. Quick Search
+        // C. Quick Search & Personalization Studio
         binding.btnHomeSearchQuick.setOnClickListener { navigator?.openSearchScreen() }
+        binding.btnHomePersonalize.setOnClickListener { navigator?.openPersonalizationScreen() }
 
         // Empty State actions
         binding.btnGrantAudio.setOnClickListener { navigator?.requestAudioPermission() }
@@ -338,6 +339,7 @@ class HomeFragment : Fragment() {
                         binding.btnHomeOpenMusic.glassTier = tier
                         binding.btnHomeOpenVideos.glassTier = tier
                         binding.btnHomeSearchQuick.glassTier = tier
+                        binding.btnHomePersonalize.glassTier = tier
                         binding.homePermissionCard.glassTier = tier
                         binding.homeContinueCard.glassTier = tier
                         binding.homeContinueVideoCard.glassTier = tier
@@ -363,6 +365,23 @@ class HomeFragment : Fragment() {
                 }
 
                 launch {
+                    viewModel.prefs.collect { prefs ->
+                        binding.homePersonalizeSubtitle.text =
+                            "${prefs.accentStyle.label} · ${prefs.backdropStyle.label} · ${prefs.artworkStyle.label}"
+                        binding.homeGamingBadge.refreshPersonalization()
+                        binding.btnHomeOpenMusic.refreshPersonalization()
+                        binding.btnHomeOpenVideos.refreshPersonalization()
+                        binding.btnHomeSearchQuick.refreshPersonalization()
+                        binding.btnHomePersonalize.refreshPersonalization()
+                        binding.homePermissionCard.refreshPersonalization()
+                        binding.homeContinueCard.refreshPersonalization()
+                        binding.homeContinueVideoCard.refreshPersonalization()
+                        binding.btnHomeFavorites.refreshPersonalization()
+                        binding.btnHomeFolders.refreshPersonalization()
+                    }
+                }
+
+                launch {
                     viewModel.allTracks.collect {
                         updateLibraryVisibility()
                         updateContinueCard()
@@ -373,21 +392,13 @@ class HomeFragment : Fragment() {
                     viewModel.allVideos.collect { allVids ->
                         updateLibraryVisibility()
                         updateContinueVideoCard()
-                        val recentVids = viewModel.recentVideos.value.ifEmpty { allVids.take(8) }
-                        recentVideosAdapter.submitList(recentVids)
-                        val vis = if (recentVids.isNotEmpty()) View.VISIBLE else View.GONE
-                        binding.sectionRecentVideosHeader.visibility = vis
-                        binding.rvHomeRecentVideos.visibility = vis
+                        updateRecentVideosSection(viewModel.recentVideos.value, allVids)
                     }
                 }
 
                 launch {
                     viewModel.recentVideos.collect { recentVids ->
-                        val effective = recentVids.ifEmpty { viewModel.allVideos.value.take(8) }
-                        recentVideosAdapter.submitList(effective)
-                        val vis = if (effective.isNotEmpty()) View.VISIBLE else View.GONE
-                        binding.sectionRecentVideosHeader.visibility = vis
-                        binding.rvHomeRecentVideos.visibility = vis
+                        updateRecentVideosSection(recentVids, viewModel.allVideos.value)
                     }
                 }
 
@@ -497,6 +508,7 @@ class HomeFragment : Fragment() {
                                 iconRes = R.drawable.ic_video,
                                 artworkTrackUri = null,
                                 artworkUri = null,
+                                videoUri = col.videos.firstOrNull()?.contentUri,
                                 tracks = emptyList()
                             )
                         }
@@ -691,6 +703,17 @@ class HomeFragment : Fragment() {
             targetWidthPx = 224,
             targetHeightPx = 126
         )
+    }
+
+    private fun updateRecentVideosSection(recentVids: List<VideoItem>, allVids: List<VideoItem>) {
+        if (_binding == null) return
+        val effective = recentVids.ifEmpty { allVids.take(8) }
+        if (recentVideosAdapter.currentList != effective) {
+            recentVideosAdapter.submitList(effective)
+        }
+        val vis = if (effective.isNotEmpty()) View.VISIBLE else View.GONE
+        binding.sectionRecentVideosHeader.visibility = vis
+        binding.rvHomeRecentVideos.visibility = vis
     }
 
     override fun onDestroyView() {

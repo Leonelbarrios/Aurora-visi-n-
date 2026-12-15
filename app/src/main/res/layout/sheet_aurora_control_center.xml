@@ -505,5 +505,14 @@
                 app:glassText="Ajustes"
                 app:glassVariant="secondary" />
         </LinearLayout>
+
+        <com.example.ui.glass.GlassButton
+            android:id="@+id/cc_btn_personalize"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            app:glassIcon="@drawable/ic_brightness"
+            app:glassText="Personalizar diseño completo"
+            app:glassVariant="secondary" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

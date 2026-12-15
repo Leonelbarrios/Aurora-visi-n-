@@ -112,6 +112,7 @@ class VideoCollectionDetailFragment : Fragment() {
         binding.rvVcolVideos.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = itemAdapter
+            setPadding(0, 0, 0, ArtworkBinder.dp(requireContext(), 24))
         }
         touchHelper.attachToRecyclerView(binding.rvVcolVideos)
 
@@ -177,9 +178,27 @@ class VideoCollectionDetailFragment : Fragment() {
                         binding.btnVcolDetailAdd.glassTier = tier
                         binding.btnVcolDetailPlay.glassTier = tier
                         binding.btnVcolDetailShuffle.glassTier = tier
+                        com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.videoColDetailRoot,
+                            spec.mode,
+                            viewModel.prefs.value.backdropStyle
+                        )
                     }
                 }
-                binding.rvVcolVideos.setPadding(0, 0, 0, ArtworkBinder.dp(requireContext(), 24))
+                launch {
+                    viewModel.prefs.collect { prefs ->
+                        com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.videoColDetailRoot,
+                            viewModel.engineSpec.value.mode,
+                            prefs.backdropStyle
+                        )
+                        binding.btnVcolDetailBack.refreshPersonalization()
+                        binding.btnVcolDetailMore.refreshPersonalization()
+                        binding.btnVcolDetailAdd.refreshPersonalization()
+                        binding.btnVcolDetailPlay.refreshPersonalization()
+                        binding.btnVcolDetailShuffle.refreshPersonalization()
+                    }
+                }
                 launch {
                     viewModel.videoCollections.collect { list ->
                         val col = list.firstOrNull { it.id == collectionId }

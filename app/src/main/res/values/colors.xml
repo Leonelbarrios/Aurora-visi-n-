@@ -2,6 +2,7 @@
 <resources>
     <!-- Aurora Nocturne — Zero-Overdraw Modern Tonal Palette -->
     <color name="aurora_obsidian">#FF07090F</color>
+    <color name="aurora_pure_black">#FF000000</color>
     <color name="aurora_deep_graphite">#FF0D121D</color>
     <color name="aurora_graphite_surface">#FF121927</color>
     <color name="aurora_graphite_elevated">#FF1A2336</color>
@@ -11,11 +12,18 @@
     <color name="aurora_electric_blue">#FF0EA5E9</color>
     <color name="aurora_ice_cyan">#FF38BDF8</color>
     <color name="aurora_violet">#FF818CF8</color>
+    <color name="aurora_violet_accent">#FFA78BFA</color>
+    <color name="aurora_violet_deep">#FF7C3AED</color>
     <color name="aurora_mint_active">#FF10B981</color>
+    <color name="aurora_emerald_deep">#FF059669</color>
+    <color name="aurora_coral_accent">#FFFB7185</color>
+    <color name="aurora_coral_deep">#FFE11D48</color>
+    <color name="aurora_gold_accent">#FFFBBF24</color>
+    <color name="aurora_gold_deep">#FFD97706</color>
     <color name="aurora_error_coral">#FFF43F5E</color>
     <color name="aurora_error_fill">#24F43F5E</color>
 
-    <!-- Single-Pass Solid Tonal Surfaces (zero alpha/gradient overdraw) -->
+    <!-- Single-Pass Solid Tonal Surfaces -->
     <color name="aurora_glass_fill_top">#FF121927</color>
     <color name="aurora_glass_fill_bottom">#FF121927</color>
     <color name="aurora_glass_nav_top">#FF0E1422</color>
@@ -31,6 +39,17 @@
     <color name="aurora_glass_border_selected">#8838BDF8</color>
     <color name="aurora_ripple_highlight">#2638BDF8</color>
     <color name="aurora_scrim_dark">#AD04060B</color>
+
+    <!-- Accent Border Overlays -->
+    <color name="aurora_border_selected_emerald">#8810B981</color>
+    <color name="aurora_border_selected_violet">#88A78BFA</color>
+    <color name="aurora_border_selected_coral">#88FB7185</color>
+    <color name="aurora_border_selected_gold">#88FBBF24</color>
+
+    <color name="aurora_glow_top_emerald">#FF0D2923</color>
+    <color name="aurora_glow_top_violet">#FF1B1638</color>
+    <color name="aurora_glow_top_coral">#FF2E1220</color>
+    <color name="aurora_glow_top_gold">#FF2B200E</color>
 
     <!-- Light Mode — iOS 26 Daylight Liquid Glass -->
     <color name="aurora_light_canvas">#FFF0F5FD</color>

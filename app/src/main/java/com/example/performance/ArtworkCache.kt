@@ -31,10 +31,16 @@ class ArtworkCache(private val context: Context) {
     private val decodeSemaphore = Semaphore(2)
 
     @Volatile
+    private var currentProfile: GamingProfile = GamingProfile.OFF
+
+    @Volatile
     var allowArtworkDecoding: Boolean = true
         private set
 
+    private fun useCompactRgb565(): Boolean = isLowRam || currentProfile != GamingProfile.OFF
+
     fun setGamingProfile(profile: GamingProfile) {
+        currentProfile = profile
         when (profile) {
             GamingProfile.EXTREME -> {
                 allowArtworkDecoding = false
@@ -138,14 +144,18 @@ class ArtworkCache(private val context: Context) {
         albumArtUri: String?,
         targetPx: Int
     ): Bitmap? {
+        val compactRgb = useCompactRgb565()
         if (!albumArtUri.isNullOrBlank()) {
             try {
                 val uri = Uri.parse(albumArtUri)
-                if (isLowRam || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                    decodeSampledFromUri(uri, targetPx)?.let { return it }
+                if (compactRgb || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    decodeSampledFromUri(uri, targetPx)?.let {
+                        return compactBitmap(it, targetPx, targetPx, compactRgb)
+                    }
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     return context.contentResolver.loadThumbnail(uri, Size(targetPx, targetPx), null)
+                        .let { compactBitmap(it, targetPx, targetPx, compactRgb) }
                 }
             } catch (_: Exception) {
                 // Fallback below
@@ -156,7 +166,11 @@ class ArtworkCache(private val context: Context) {
         return try {
             retriever.setDataSource(context, Uri.parse(trackUri))
             val embedded = retriever.embeddedPicture
-            if (embedded != null) decodeSampledFromBytes(embedded, targetPx) else null
+            if (embedded != null) {
+                decodeSampledFromBytes(embedded, targetPx)?.let {
+                    compactBitmap(it, targetPx, targetPx, compactRgb)
+                }
+            } else null
         } catch (_: Exception) {
             null
         } finally {
@@ -177,7 +191,7 @@ class ArtworkCache(private val context: Context) {
             runCatching {
                 context.contentResolver.loadThumbnail(uri, Size(safeW, safeH), null)
             }.getOrNull()?.let { loaded ->
-                return compactVideoBitmap(loaded, safeW, safeH)
+                return compactBitmap(loaded, safeW, safeH, useCompactRgb565())
             }
         }
 
@@ -205,7 +219,7 @@ class ArtworkCache(private val context: Context) {
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC
                 )
             }
-            rawFrame?.let { compactVideoBitmap(it, safeW, safeH) }
+            rawFrame?.let { compactBitmap(it, safeW, safeH, useCompactRgb565()) }
         } catch (_: Exception) {
             null
         } finally {
@@ -213,10 +227,11 @@ class ArtworkCache(private val context: Context) {
         }
     }
 
-    private fun compactVideoBitmap(
+    private fun compactBitmap(
         source: Bitmap,
         maxWidth: Int,
-        maxHeight: Int
+        maxHeight: Int,
+        forceRgb565: Boolean
     ): Bitmap {
         val w = source.width.coerceAtLeast(1)
         val h = source.height.coerceAtLeast(1)
@@ -236,7 +251,7 @@ class ArtworkCache(private val context: Context) {
                 working = scaled
             }
         }
-        if (isLowRam && working.config != Bitmap.Config.RGB_565) {
+        if (forceRgb565 && working.config != Bitmap.Config.RGB_565) {
             val rgb565 = working.copy(Bitmap.Config.RGB_565, false)
             if (rgb565 != null) {
                 working.recycle()
@@ -262,7 +277,7 @@ class ArtworkCache(private val context: Context) {
 
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
-            inPreferredConfig = if (isLowRam) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+            inPreferredConfig = if (useCompactRgb565()) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         }
         return context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
@@ -283,7 +298,7 @@ class ArtworkCache(private val context: Context) {
 
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
-            inPreferredConfig = if (isLowRam) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+            inPreferredConfig = if (useCompactRgb565()) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeByteArray(data, 0, data.size, decodeOpts)
     }

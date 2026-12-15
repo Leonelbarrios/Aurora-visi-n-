@@ -67,7 +67,10 @@ class MusicRepositoryImpl(
     }
 
     override suspend fun scanLibrary(incremental: Boolean) {
-        if (!gamingModeController.config.value.allowBackgroundScan && _tracks.value.isNotEmpty()) {
+        if (incremental &&
+            !gamingModeController.config.value.allowBackgroundScan &&
+            _tracks.value.isNotEmpty()
+        ) {
             return
         }
         scanMutex.withLock {

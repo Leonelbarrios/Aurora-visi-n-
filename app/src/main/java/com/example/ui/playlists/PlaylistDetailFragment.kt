@@ -116,6 +116,7 @@ class PlaylistDetailFragment : Fragment() {
         binding.rvPlaylistTracks.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = queueAdapter
+            setPadding(0, 0, 0, ArtworkBinder.dp(requireContext(), 24))
         }
         touchHelper.attachToRecyclerView(binding.rvPlaylistTracks)
 
@@ -183,10 +184,27 @@ class PlaylistDetailFragment : Fragment() {
                         binding.btnDetailAddTracks.glassTier = tier
                         binding.btnDetailPlay.glassTier = tier
                         binding.btnDetailShuffle.glassTier = tier
+                        com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.playlistDetailRoot,
+                            spec.mode,
+                            viewModel.prefs.value.backdropStyle
+                        )
                     }
                 }
-                val padBottom = ArtworkBinder.dp(requireContext(), 24)
-                binding.rvPlaylistTracks.setPadding(0, 0, 0, padBottom)
+                launch {
+                    viewModel.prefs.collect { prefs ->
+                        com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.playlistDetailRoot,
+                            viewModel.engineSpec.value.mode,
+                            prefs.backdropStyle
+                        )
+                        binding.btnDetailBack.refreshPersonalization()
+                        binding.btnDetailMore.refreshPersonalization()
+                        binding.btnDetailAddTracks.refreshPersonalization()
+                        binding.btnDetailPlay.refreshPersonalization()
+                        binding.btnDetailShuffle.refreshPersonalization()
+                    }
+                }
                 launch {
                     viewModel.playlists.collect { list ->
                         val pl = list.firstOrNull { it.id == playlistId }

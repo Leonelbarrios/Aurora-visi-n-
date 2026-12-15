@@ -72,7 +72,8 @@ class AuroraApplication : Application(), ComponentCallbacks2 {
         videoRepository = VideoRepositoryImpl(
             scanner = videoScanner,
             dao = db.auroraDao(),
-            preferences = preferences
+            preferences = preferences,
+            gamingModeController = gamingModeController
         )
     }
 

@@ -13,9 +13,15 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.core.DeviceTierHelper
+import com.example.domain.model.AuroraAccentStyle
+import com.example.domain.model.AuroraBackdropStyle
+import com.example.domain.model.AuroraCornerStyle
 import com.example.domain.model.AuroraRepeatMode
+import com.example.domain.model.AuroraSplashStyle
+import com.example.domain.model.AuroraUiDensity
 import com.example.domain.model.GamingProfile
 import com.example.domain.model.InterruptionPolicy
+import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.domain.model.ThemePreference
 import com.example.domain.model.VideoOrientationMode
 import com.example.domain.model.VisualQuality
@@ -42,6 +48,21 @@ data class AuroraPrefsSnapshot(
     val lastScanTimestampMs: Long = 0L,
     val playerVolume: Float = 1f,
     val uiBrightness: Float = 1f,
+    // Complete Personalization Studio preferences
+    val accentStyle: AuroraAccentStyle = AuroraAccentStyle.CYAN,
+    val backdropStyle: AuroraBackdropStyle = AuroraBackdropStyle.AURORA_GLOW,
+    val glassSurfaceAlpha: Float = 0.90f,
+    val cornerStyle: AuroraCornerStyle = AuroraCornerStyle.ROUNDED,
+    val uiDensity: AuroraUiDensity = AuroraUiDensity.BALANCED,
+    val artworkStyle: NowPlayingArtworkStyle = NowPlayingArtworkStyle.ROUNDED_CARD,
+    val splashStyle: AuroraSplashStyle = AuroraSplashStyle.COSMIC_AURORA,
+    val navLabelsVisible: Boolean = true,
+    val miniArtworkVisible: Boolean = true,
+    val specularBordersEnabled: Boolean = true,
+    // Enhanced Music Playback settings
+    val audioPlaybackSpeed: Float = 1.0f,
+    val skipSilenceEnabled: Boolean = false,
+    val autoResumeOnStart: Boolean = true,
     // Video player & library preferences
     val videoDefaultSpeed: Float = 1.0f,
     val videoSeekSeconds: Int = 10,
@@ -80,6 +101,21 @@ class AuroraPreferences(private val context: Context) {
         val LAST_SCAN_MS = longPreferencesKey("last_scan_ms")
         val PLAYER_VOLUME = floatPreferencesKey("player_volume")
         val UI_BRIGHTNESS = floatPreferencesKey("ui_brightness")
+
+        val ACCENT_STYLE = stringPreferencesKey("accent_style")
+        val BACKDROP_STYLE = stringPreferencesKey("backdrop_style")
+        val GLASS_ALPHA = floatPreferencesKey("glass_surface_alpha")
+        val CORNER_STYLE = stringPreferencesKey("corner_style")
+        val UI_DENSITY = stringPreferencesKey("ui_density")
+        val ARTWORK_STYLE = stringPreferencesKey("artwork_style")
+        val SPLASH_STYLE = stringPreferencesKey("splash_style")
+        val NAV_LABELS_VISIBLE = booleanPreferencesKey("nav_labels_visible")
+        val MINI_ARTWORK_VISIBLE = booleanPreferencesKey("mini_artwork_visible")
+        val SPECULAR_BORDERS = booleanPreferencesKey("specular_borders")
+
+        val AUDIO_SPEED = floatPreferencesKey("audio_playback_speed")
+        val SKIP_SILENCE = booleanPreferencesKey("skip_silence_enabled")
+        val AUTO_RESUME_START = booleanPreferencesKey("auto_resume_on_start")
 
         val VIDEO_DEFAULT_SPEED = floatPreferencesKey("video_default_speed")
         val VIDEO_SEEK_SECONDS = intPreferencesKey("video_seek_seconds")
@@ -127,6 +163,31 @@ class AuroraPreferences(private val context: Context) {
             lastScanTimestampMs = prefs[Keys.LAST_SCAN_MS] ?: 0L,
             playerVolume = prefs[Keys.PLAYER_VOLUME] ?: 1f,
             uiBrightness = (prefs[Keys.UI_BRIGHTNESS] ?: 1f).coerceIn(0.6f, 1f),
+            accentStyle = prefs[Keys.ACCENT_STYLE]?.let {
+                runCatching { AuroraAccentStyle.valueOf(it) }.getOrNull()
+            } ?: AuroraAccentStyle.CYAN,
+            backdropStyle = prefs[Keys.BACKDROP_STYLE]?.let {
+                runCatching { AuroraBackdropStyle.valueOf(it) }.getOrNull()
+            } ?: AuroraBackdropStyle.AURORA_GLOW,
+            glassSurfaceAlpha = (prefs[Keys.GLASS_ALPHA] ?: 0.90f).coerceIn(0.55f, 1.0f),
+            cornerStyle = prefs[Keys.CORNER_STYLE]?.let {
+                runCatching { AuroraCornerStyle.valueOf(it) }.getOrNull()
+            } ?: AuroraCornerStyle.ROUNDED,
+            uiDensity = prefs[Keys.UI_DENSITY]?.let {
+                runCatching { AuroraUiDensity.valueOf(it) }.getOrNull()
+            } ?: AuroraUiDensity.BALANCED,
+            artworkStyle = prefs[Keys.ARTWORK_STYLE]?.let {
+                runCatching { NowPlayingArtworkStyle.valueOf(it) }.getOrNull()
+            } ?: NowPlayingArtworkStyle.ROUNDED_CARD,
+            splashStyle = prefs[Keys.SPLASH_STYLE]?.let {
+                runCatching { AuroraSplashStyle.valueOf(it) }.getOrNull()
+            } ?: AuroraSplashStyle.COSMIC_AURORA,
+            navLabelsVisible = prefs[Keys.NAV_LABELS_VISIBLE] ?: true,
+            miniArtworkVisible = prefs[Keys.MINI_ARTWORK_VISIBLE] ?: true,
+            specularBordersEnabled = prefs[Keys.SPECULAR_BORDERS] ?: true,
+            audioPlaybackSpeed = (prefs[Keys.AUDIO_SPEED] ?: 1.0f).coerceIn(0.75f, 2.0f),
+            skipSilenceEnabled = prefs[Keys.SKIP_SILENCE] ?: false,
+            autoResumeOnStart = prefs[Keys.AUTO_RESUME_START] ?: true,
             videoDefaultSpeed = (prefs[Keys.VIDEO_DEFAULT_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
             videoSeekSeconds = (prefs[Keys.VIDEO_SEEK_SECONDS] ?: 10).coerceIn(5, 30),
             videoGesturesEnabled = prefs[Keys.VIDEO_GESTURES] ?: true,
@@ -150,6 +211,97 @@ class AuroraPreferences(private val context: Context) {
 
     suspend fun setThemePreference(theme: ThemePreference) {
         dataStore.edit { it[Keys.THEME] = theme.name }
+    }
+
+    suspend fun setAccentStyle(accent: AuroraAccentStyle) {
+        dataStore.edit { it[Keys.ACCENT_STYLE] = accent.name }
+    }
+
+    suspend fun setBackdropStyle(backdrop: AuroraBackdropStyle) {
+        dataStore.edit { it[Keys.BACKDROP_STYLE] = backdrop.name }
+    }
+
+    suspend fun setGlassSurfaceAlpha(alpha: Float) {
+        dataStore.edit { it[Keys.GLASS_ALPHA] = alpha.coerceIn(0.55f, 1.0f) }
+    }
+
+    suspend fun setCornerStyle(corner: AuroraCornerStyle) {
+        dataStore.edit { it[Keys.CORNER_STYLE] = corner.name }
+    }
+
+    suspend fun setUiDensity(density: AuroraUiDensity) {
+        dataStore.edit { it[Keys.UI_DENSITY] = density.name }
+    }
+
+    suspend fun setArtworkStyle(style: NowPlayingArtworkStyle) {
+        dataStore.edit { it[Keys.ARTWORK_STYLE] = style.name }
+    }
+
+    suspend fun setSplashStyle(style: AuroraSplashStyle) {
+        dataStore.edit { it[Keys.SPLASH_STYLE] = style.name }
+    }
+
+    suspend fun setNavLabelsVisible(visible: Boolean) {
+        dataStore.edit { it[Keys.NAV_LABELS_VISIBLE] = visible }
+    }
+
+    suspend fun setMiniArtworkVisible(visible: Boolean) {
+        dataStore.edit { it[Keys.MINI_ARTWORK_VISIBLE] = visible }
+    }
+
+    suspend fun setSpecularBordersEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.SPECULAR_BORDERS] = enabled }
+    }
+
+    suspend fun applyPersonalizationPreset(
+        theme: ThemePreference,
+        accent: AuroraAccentStyle,
+        backdrop: AuroraBackdropStyle,
+        glassAlpha: Float,
+        corner: AuroraCornerStyle,
+        density: AuroraUiDensity,
+        artworkStyle: NowPlayingArtworkStyle,
+        splashStyle: AuroraSplashStyle
+    ) {
+        dataStore.edit {
+            it[Keys.THEME] = theme.name
+            it[Keys.ACCENT_STYLE] = accent.name
+            it[Keys.BACKDROP_STYLE] = backdrop.name
+            it[Keys.GLASS_ALPHA] = glassAlpha.coerceIn(0.55f, 1.0f)
+            it[Keys.CORNER_STYLE] = corner.name
+            it[Keys.UI_DENSITY] = density.name
+            it[Keys.ARTWORK_STYLE] = artworkStyle.name
+            it[Keys.SPLASH_STYLE] = splashStyle.name
+        }
+    }
+
+    suspend fun resetPersonalizationDefaults() {
+        dataStore.edit {
+            it[Keys.THEME] = ThemePreference.DARK.name
+            it[Keys.ACCENT_STYLE] = AuroraAccentStyle.CYAN.name
+            it[Keys.BACKDROP_STYLE] = AuroraBackdropStyle.AURORA_GLOW.name
+            it[Keys.GLASS_ALPHA] = 0.90f
+            it[Keys.CORNER_STYLE] = AuroraCornerStyle.ROUNDED.name
+            it[Keys.UI_DENSITY] = AuroraUiDensity.BALANCED.name
+            it[Keys.ARTWORK_STYLE] = NowPlayingArtworkStyle.ROUNDED_CARD.name
+            it[Keys.SPLASH_STYLE] = AuroraSplashStyle.COSMIC_AURORA.name
+            it[Keys.NAV_LABELS_VISIBLE] = true
+            it[Keys.MINI_ARTWORK_VISIBLE] = true
+            it[Keys.SPECULAR_BORDERS] = true
+            it[Keys.UI_BRIGHTNESS] = 1.0f
+        }
+    }
+
+    suspend fun setAudioPlaybackSpeed(speed: Float) {
+        dataStore.edit { it[Keys.AUDIO_SPEED] = speed.coerceIn(0.75f, 2.0f) }
+    }
+
+    suspend fun setSkipSilenceEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.SKIP_SILENCE] = enabled }
+    }
+
+    suspend fun setAutoResumeOnStart(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_RESUME_START] = enabled }
     }
 
     suspend fun setGamingProfile(profile: GamingProfile) {

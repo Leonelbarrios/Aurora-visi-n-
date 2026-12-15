@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_aurora_vision_logo"
+        android:drawable="@drawable/ic_aurora_music_logo_1797002724581"
         android:gravity="center" />
 </layer-list>

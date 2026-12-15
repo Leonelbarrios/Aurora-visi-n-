@@ -51,6 +51,7 @@ class AuroraPlaybackController(
     private var onMusicStartingCallback: (() -> Unit)? = null
     private var pendingInterruptionPolicy: InterruptionPolicy? = null
     private var pendingBalance: Float? = null
+    private var pendingSkipSilence: Boolean? = null
     private var suppressNextTransitionStats: Boolean = false
     private var lastRecordedUri: String? = null
     private var lastRecordedAtMs: Long = 0L
@@ -95,6 +96,10 @@ class AuroraPlaybackController(
                 pendingBalance?.let {
                     pendingBalance = null
                     syncBalance(it)
+                }
+                pendingSkipSilence?.let {
+                    pendingSkipSilence = null
+                    syncSkipSilence(it)
                 }
             }
         }, ContextCompat.getMainExecutor(context))
@@ -147,6 +152,13 @@ class AuroraPlaybackController(
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 syncFromController(controller)
+                if (_state.value.sleepAfterCurrentTrack &&
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
+                    _state.update { it.copy(sleepAfterCurrentTrack = false) }
+                    controller.pause()
+                    return
+                }
                 if (suppressNextTransitionStats) {
                     suppressNextTransitionStats = false
                     return
@@ -216,6 +228,7 @@ class AuroraPlaybackController(
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatMode = repeat,
                 volume = controller.volume,
+                playbackSpeed = controller.playbackParameters.speed.coerceIn(0.75f, 2.0f),
                 isServiceConnected = true
             )
         }
@@ -252,7 +265,10 @@ class AuroraPlaybackController(
                 val interval = gamingModeController.config.value.uiPollIntervalMs
                 val pos = controller.currentPosition.coerceAtLeast(0L)
                 val dur = controller.duration.coerceAtLeast(_state.value.currentTrack?.durationMs ?: 0L)
-                _state.update { it.copy(positionMs = pos, durationMs = dur) }
+                val cur = _state.value
+                if (cur.positionMs != pos || cur.durationMs != dur) {
+                    _state.update { it.copy(positionMs = pos, durationMs = dur) }
+                }
                 delay(interval)
             }
         }
@@ -517,14 +533,50 @@ class AuroraPlaybackController(
         )
     }
 
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.75f, 2.0f)
+        mediaController?.setPlaybackSpeed(clamped)
+        _state.update { it.copy(playbackSpeed = clamped) }
+        scope.launch(Dispatchers.IO) {
+            preferences.setAudioPlaybackSpeed(clamped)
+        }
+    }
+
+    fun syncSkipSilence(enabled: Boolean) {
+        val controller = mediaController
+        if (controller == null) {
+            pendingSkipSilence = enabled
+            return
+        }
+        val args = Bundle().apply {
+            putBoolean(AuroraPlaybackService.ARG_SKIP_SILENCE, enabled)
+        }
+        controller.sendCustomCommand(
+            SessionCommand(AuroraPlaybackService.CMD_SET_SKIP_SILENCE, Bundle.EMPTY),
+            args
+        )
+    }
+
+    fun toggleSleepAfterCurrentTrack() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        val next = !_state.value.sleepAfterCurrentTrack
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = 0L,
+                sleepAfterCurrentTrack = next
+            )
+        }
+    }
+
     fun startSleepTimer(minutes: Int) {
         sleepTimerJob?.cancel()
         if (minutes <= 0) {
-            _state.update { it.copy(sleepTimerRemainingMs = 0L) }
+            _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepAfterCurrentTrack = false) }
             return
         }
         var remainingMs = minutes * 60_000L
-        _state.update { it.copy(sleepTimerRemainingMs = remainingMs) }
+        _state.update { it.copy(sleepTimerRemainingMs = remainingMs, sleepAfterCurrentTrack = false) }
         sleepTimerJob = scope.launch {
             while (remainingMs > 0L) {
                 delay(1000L)
@@ -539,7 +591,7 @@ class AuroraPlaybackController(
     fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
-        _state.update { it.copy(sleepTimerRemainingMs = 0L) }
+        _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepAfterCurrentTrack = false) }
     }
 
     fun clearError() {

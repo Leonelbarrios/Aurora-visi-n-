@@ -44,8 +44,8 @@ class StereoBalanceAudioProcessor : BaseAudioProcessor() {
 
         val b = balance
         val out = replaceOutputBuffer(remaining)
-        if (abs(b) < 0.02f) {
-            // Fast bulk passthrough when centered: zero per-sample math, instant pan response if slider moves
+        if (forcedBypass || abs(b) < 0.02f) {
+            // Fast bulk passthrough when centered or Gaming Extreme bypass active: zero per-sample math
             out.put(inputBuffer)
             out.flip()
             return

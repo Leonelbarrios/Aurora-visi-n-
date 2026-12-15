@@ -69,6 +69,44 @@ enum class VisualQuality {
     STANDARD
 }
 
+enum class AuroraAccentStyle(val label: String) {
+    CYAN("Aurora Polar"),
+    EMERALD("Boreal Esmeralda"),
+    VIOLET("Nebulosa Violeta"),
+    CORAL("Supernova Coral"),
+    GOLD("Corona Solar")
+}
+
+enum class AuroraBackdropStyle(val label: String) {
+    AURORA_GLOW("Nebulosa Aurora"),
+    DEEP_SPACE("Cosmos Profundo"),
+    PURE_BLACK("OLED Puro")
+}
+
+enum class AuroraCornerStyle(val label: String, val cardRadiusDp: Int, val artworkRadiusDp: Int) {
+    COMPACT("Compacto", 12, 12),
+    ROUNDED("Liquid Glass", 18, 22),
+    PILL("Suave Ultra", 24, 28)
+}
+
+enum class AuroraUiDensity(val label: String, val scalePadding: Float) {
+    COMPACT("Compacta", 0.82f),
+    BALANCED("Equilibrada", 1.0f),
+    SPACIOUS("Amplia", 1.18f)
+}
+
+enum class NowPlayingArtworkStyle(val label: String) {
+    ROUNDED_CARD("Tarjeta Liquid"),
+    VINYL_DISC("Vinilo giratorio"),
+    IMMERSIVE_SQUARE("Cuadrado inmersivo")
+}
+
+enum class AuroraSplashStyle(val label: String) {
+    COSMIC_AURORA("Aurora Cósmica"),
+    MINIMAL_GLOW("Destello Rápido"),
+    INSTANT("Instantáneo")
+}
+
 enum class InterruptionPolicy {
     PAUSE_AND_RESUME,
     DUCK_VOLUME,
@@ -115,9 +153,11 @@ data class PlaybackUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: AuroraRepeatMode = AuroraRepeatMode.OFF,
     val volume: Float = 1f,
+    val playbackSpeed: Float = 1.0f,
     val audioSessionId: Int = 0,
     val errorMessage: String? = null,
     val sleepTimerRemainingMs: Long = 0L,
+    val sleepAfterCurrentTrack: Boolean = false,
     val isServiceConnected: Boolean = false
 )
 

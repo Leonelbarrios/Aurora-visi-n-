@@ -330,6 +330,12 @@ class LibraryFragment : Fragment() {
         if (!preservePendingGroup) {
             pendingGroupFilter = null
         }
+        val supportsTrackSelection = tab == Tab.ALL || tab == Tab.SONGS || tab == Tab.FAVORITES
+        if (!supportsTrackSelection && selectionMode) {
+            selectionMode = false
+            selectedUris.clear()
+            syncSelectionUi()
+        }
         drillDownTitle = null
         drillDownTracks = emptyList()
         currentTab = tab
@@ -593,6 +599,19 @@ class LibraryFragment : Fragment() {
                     }
                 }
                 launch {
+                    viewModel.prefs.collect {
+                        binding.btnLibrarySearch.refreshPersonalization()
+                        binding.btnLibrarySort.refreshPersonalization()
+                        binding.btnLibraryMore.refreshPersonalization()
+                        binding.librarySearchCard.refreshPersonalization()
+                        binding.libraryEmptyCard.refreshPersonalization()
+                        binding.btnLibraryEmptyAction.refreshPersonalization()
+                        binding.libraryBatchBar.refreshPersonalization()
+                        binding.btnLibraryPlayAll.refreshPersonalization()
+                        binding.btnLibraryShuffleAll.refreshPersonalization()
+                    }
+                }
+                launch {
                     viewModel.bottomChromeInsetPx.collect { insetPx ->
                         val minPad = ArtworkBinder.dp(requireContext(), 96)
                         binding.rvLibrary.setPadding(0, 0, 0, maxOf(insetPx + ArtworkBinder.dp(requireContext(), 10), minPad))
@@ -611,7 +630,13 @@ class LibraryFragment : Fragment() {
                         trackAdapter.favoriteUris = favs
                     }
                 }
-                launch { viewModel.filteredLibraryTracks.collect { renderCurrentView() } }
+                launch {
+                    viewModel.filteredLibraryTracks.collect {
+                        if (drillDownTitle != null || currentTab == Tab.ALL || currentTab == Tab.SONGS) {
+                            renderCurrentView()
+                        }
+                    }
+                }
                 launch { viewModel.artists.collect { if (currentTab == Tab.ARTISTS) renderCurrentView() } }
                 launch { viewModel.albums.collect { if (currentTab == Tab.ALBUMS) renderCurrentView() } }
                 launch { viewModel.folders.collect { if (currentTab == Tab.FOLDERS) renderCurrentView() } }

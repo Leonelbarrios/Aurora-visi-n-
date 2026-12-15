@@ -1,5 +1,6 @@
 package com.example.ui.player
 
+import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -8,9 +9,9 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.widget.PopupMenu
 import android.widget.SeekBar
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -20,14 +21,16 @@ import com.example.R
 import com.example.core.FormatUtils
 import com.example.databinding.FragmentNowPlayingBinding
 import com.example.domain.model.AuroraRepeatMode
+import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.gaming.AuroraEngineMode
 import com.example.presentation.MainViewModel
 import com.example.ui.common.AuroraThemeColors
 import com.example.ui.common.ArtworkBinder
 import com.example.ui.common.AuroraHostNavigator
-import com.example.ui.common.setTintColor
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.glass.GlassDialog
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -41,7 +44,9 @@ class NowPlayingFragment : Fragment() {
     private var isSeeking = false
     private var showTotalDuration = false
     private var lastLoadedArtKey: String? = null
+    private var lastPlaybackMetaKey: String? = null
     private var lastNonZeroVolume: Float = 1f
+    private var vinylSpinAnimator: ObjectAnimator? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -61,6 +66,14 @@ class NowPlayingFragment : Fragment() {
         binding.btnNpControlCenter.setOnClickListener { navigator?.openControlCenter() }
         binding.btnNpEq.setOnClickListener { navigator?.openEqualizerScreen() }
         binding.npFormatBadge.setOnClickListener { navigator?.openEqualizerScreen() }
+        binding.npSpeedBadge.setOnClickListener {
+            val steps = listOf(0.85f, 1.0f, 1.25f, 1.5f)
+            val current = viewModel.playbackState.value.playbackSpeed
+            val idx = steps.indexOfFirst { abs(it - current) < 0.05f }
+            val next = steps[(idx + 1) % steps.size]
+            viewModel.setAudioPlaybackSpeed(next)
+            Snackbar.make(binding.root, "Velocidad ${next}x", Snackbar.LENGTH_SHORT).show()
+        }
         binding.btnNpTimer.setOnClickListener { showTimerDialog() }
         binding.btnNpQueue.setOnClickListener {
             QueueBottomSheetDialogFragment().show(childFragmentManager, "aurora_queue")
@@ -181,13 +194,23 @@ class NowPlayingFragment : Fragment() {
     }
 
     private fun showTimerDialog() {
-        val labels = arrayOf("15 minutos", "30 minutos", "45 minutos", "60 minutos", "Desactivar")
-        val mins = intArrayOf(15, 30, 45, 60, 0)
+        val labels = arrayOf(
+            "Al terminar pista actual",
+            "15 minutos",
+            "30 minutos",
+            "45 minutos",
+            "60 minutos",
+            "Desactivar"
+        )
+        val mins = intArrayOf(-1, 15, 30, 45, 60, 0)
         GlassDialog.builder(requireContext())
             .setTitle("Temporizador de apagado")
             .setItems(labels) { _, which ->
-                val m = mins[which]
-                if (m > 0) viewModel.startSleepTimer(m) else viewModel.cancelSleepTimer()
+                when (val m = mins[which]) {
+                    -1 -> viewModel.toggleSleepAfterCurrentTrack()
+                    0 -> viewModel.cancelSleepTimer()
+                    else -> viewModel.startSleepTimer(m)
+                }
             }
             .setNegativeButton("Cancelar", null)
             .show()
@@ -290,16 +313,37 @@ class NowPlayingFragment : Fragment() {
                         binding.npArtwork.visibility =
                             if (spec.artworkAllowed) View.VISIBLE else View.GONE
 
-                        if (spec.mode == AuroraEngineMode.GAMING_EXTREME) {
-                            binding.nowPlayingRoot.setBackgroundColor(
-                                AuroraThemeColors.resolve(
-                                    requireContext(),
-                                    R.attr.auroraColorCanvas,
-                                    R.color.aurora_obsidian
-                                )
+                        applyArtworkStyleAndSpin(
+                            style = viewModel.prefs.value.artworkStyle,
+                            isPlaying = viewModel.playbackState.value.isPlaying,
+                            animationsEnabled = spec.animationsEnabled
+                        )
+
+                        com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.nowPlayingRoot,
+                            spec.mode,
+                            viewModel.prefs.value.backdropStyle
+                        )
+                    }
+                }
+
+                launch {
+                    viewModel.prefs.collect { prefs ->
+                        applyArtworkStyleAndSpin(
+                            style = prefs.artworkStyle,
+                            isPlaying = viewModel.playbackState.value.isPlaying,
+                            animationsEnabled = viewModel.engineSpec.value.animationsEnabled
+                        )
+                        binding.npVolumeCard.refreshPersonalization()
+                        binding.btnNpTimer.refreshPersonalization()
+                        binding.btnNpQueue.refreshPersonalization()
+                        binding.btnNpGamingQuick.refreshPersonalization()
+                        if (!viewModel.engineSpec.value.dynamicArtworkColors || lastLoadedArtKey == null) {
+                            com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                                binding.nowPlayingRoot,
+                                viewModel.engineSpec.value.mode,
+                                prefs.backdropStyle
                             )
-                        } else if (!spec.dynamicArtworkColors) {
-                            binding.nowPlayingRoot.setBackgroundResource(R.drawable.bg_aurora_backdrop)
                         }
                     }
                 }
@@ -307,46 +351,76 @@ class NowPlayingFragment : Fragment() {
                 launch {
                     viewModel.playbackState.collect { pb ->
                         val track = pb.currentTrack
+                        val spec = viewModel.engineSpec.value
                         val eqActive = viewModel.eqState.value.enabled &&
-                            viewModel.engineSpec.value.mode != AuroraEngineMode.GAMING_EXTREME
-                        binding.npTitle.text = track?.title ?: "Sin pista activa"
-                        binding.npArtistAlbum.text = if (track != null) {
-                            "${track.artist} · ${track.album}"
-                        } else {
-                            "Selecciona música de tu biblioteca"
-                        }
-                        updateFormatBadge(
-                            track = track,
-                            isBuffering = pb.isBuffering,
-                            queueSize = pb.queue.size,
-                            currentIndex = pb.currentIndex,
-                            eqActive = eqActive
-                        )
+                            spec.mode != AuroraEngineMode.GAMING_EXTREME
+                        val isFav = track != null && track.contentUri in viewModel.favoriteUris.value
+                        val volPct = (pb.volume * 100).toInt().coerceIn(0, 100)
+                        val metaKey = "${track?.contentUri}|${track?.artworkUri}|${pb.isPlaying}|${pb.isBuffering}|" +
+                            "${pb.shuffleEnabled}|${pb.repeatMode}|${pb.playbackSpeed}|${pb.queue.size}|" +
+                            "${pb.currentIndex}|$eqActive|$isFav|$volPct|${spec.mode}|${viewModel.prefs.value.artworkStyle}"
 
-                        binding.btnNpPlayPause.setImageResource(
-                            if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-                        )
+                        if (lastPlaybackMetaKey != metaKey) {
+                            lastPlaybackMetaKey = metaKey
+                            binding.npTitle.text = track?.title ?: "Sin pista activa"
+                            binding.npArtistAlbum.text = if (track != null) {
+                                "${track.artist} · ${track.album}"
+                            } else {
+                                "Selecciona música de tu biblioteca"
+                            }
+                            updateFormatBadge(
+                                track = track,
+                                isBuffering = pb.isBuffering,
+                                queueSize = pb.queue.size,
+                                currentIndex = pb.currentIndex,
+                                eqActive = eqActive
+                            )
+                            binding.npSpeedBadge.text = "${pb.playbackSpeed}x"
 
-                        binding.btnNpShuffle.setColorFilter(
-                            AuroraThemeColors.resolve(
-                                requireContext(),
-                                if (pb.shuffleEnabled) R.attr.auroraColorAccent else R.attr.auroraColorTextSecondary,
-                                if (pb.shuffleEnabled) R.color.aurora_ice_cyan else R.color.aurora_muted_silver
+                            binding.btnNpPlayPause.setImageResource(
+                                if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
                             )
-                        )
-                        val repeatIcon = if (pb.repeatMode == AuroraRepeatMode.ONE) {
-                            R.drawable.ic_repeat_one
-                        } else {
-                            R.drawable.ic_repeat
+
+                            binding.btnNpShuffle.setColorFilter(
+                                AuroraThemeColors.resolve(
+                                    requireContext(),
+                                    if (pb.shuffleEnabled) R.attr.auroraColorAccent else R.attr.auroraColorTextSecondary,
+                                    if (pb.shuffleEnabled) R.color.aurora_ice_cyan else R.color.aurora_muted_silver
+                                )
+                            )
+                            val repeatIcon = if (pb.repeatMode == AuroraRepeatMode.ONE) {
+                                R.drawable.ic_repeat_one
+                            } else {
+                                R.drawable.ic_repeat
+                            }
+                            binding.btnNpRepeat.setImageResource(repeatIcon)
+                            binding.btnNpRepeat.setColorFilter(
+                                AuroraThemeColors.resolve(
+                                    requireContext(),
+                                    if (pb.repeatMode == AuroraRepeatMode.OFF) R.attr.auroraColorTextSecondary else R.attr.auroraColorAccent,
+                                    if (pb.repeatMode == AuroraRepeatMode.OFF) R.color.aurora_muted_silver else R.color.aurora_ice_cyan
+                                )
+                            )
+
+                            if (pb.volume > 0.02f) {
+                                lastNonZeroVolume = pb.volume
+                            }
+                            binding.npVolumeSeekbar.progress = volPct
+                            binding.npVolumeValue.text = "${volPct}%"
+                            binding.npVolumeIcon.alpha = if (volPct == 0) 0.45f else 1f
+
+                            binding.btnNpFavorite.isSelected = isFav
+                            binding.btnNpFavorite.setImageResource(
+                                if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                            )
+
+                            applyArtworkStyleAndSpin(
+                                style = viewModel.prefs.value.artworkStyle,
+                                isPlaying = pb.isPlaying,
+                                animationsEnabled = spec.animationsEnabled
+                            )
+                            updateArtworkAndAccent(track?.contentUri, track?.artworkUri)
                         }
-                        binding.btnNpRepeat.setImageResource(repeatIcon)
-                        binding.btnNpRepeat.setColorFilter(
-                            AuroraThemeColors.resolve(
-                                requireContext(),
-                                if (pb.repeatMode == AuroraRepeatMode.OFF) R.attr.auroraColorTextSecondary else R.attr.auroraColorAccent,
-                                if (pb.repeatMode == AuroraRepeatMode.OFF) R.color.aurora_muted_silver else R.color.aurora_ice_cyan
-                            )
-                        )
 
                         if (!isSeeking) {
                             val dur = pb.durationMs.coerceAtLeast(1L)
@@ -354,31 +428,24 @@ class NowPlayingFragment : Fragment() {
                             binding.npTimeElapsed.text = FormatUtils.formatDuration(pb.positionMs)
                             binding.npTimeRemaining.text = formatTimeEndLabel(pb.positionMs, pb.durationMs)
                         }
-                        if (pb.volume > 0.02f) {
-                            lastNonZeroVolume = pb.volume
+
+                        when {
+                            pb.sleepAfterCurrentTrack -> {
+                                binding.npSleepBadge.visibility = View.VISIBLE
+                                binding.npSleepBadge.text = "Fin de pista"
+                                binding.btnNpTimer.setText("Fin pista")
+                            }
+                            pb.sleepTimerRemainingMs > 0L -> {
+                                binding.npSleepBadge.visibility = View.VISIBLE
+                                binding.npSleepBadge.text =
+                                    "Apagado: ${FormatUtils.formatDuration(pb.sleepTimerRemainingMs)}"
+                                binding.btnNpTimer.setText(FormatUtils.formatDuration(pb.sleepTimerRemainingMs))
+                            }
+                            else -> {
+                                binding.npSleepBadge.visibility = View.GONE
+                                binding.btnNpTimer.setText("Apagado")
+                            }
                         }
-                        val volPct = (pb.volume * 100).toInt().coerceIn(0, 100)
-                        binding.npVolumeSeekbar.progress = volPct
-                        binding.npVolumeValue.text = "${volPct}%"
-                        binding.npVolumeIcon.alpha = if (volPct == 0) 0.45f else 1f
-
-                        if (pb.sleepTimerRemainingMs > 0L) {
-                            binding.npSleepBadge.visibility = View.VISIBLE
-                            binding.npSleepBadge.text =
-                                "Apagado: ${FormatUtils.formatDuration(pb.sleepTimerRemainingMs)}"
-                            binding.btnNpTimer.setText(FormatUtils.formatDuration(pb.sleepTimerRemainingMs))
-                        } else {
-                            binding.npSleepBadge.visibility = View.GONE
-                            binding.btnNpTimer.setText("Apagado")
-                        }
-
-                        val isFav = track != null && track.contentUri in viewModel.favoriteUris.value
-                        binding.btnNpFavorite.isSelected = isFav
-                        binding.btnNpFavorite.setImageResource(
-                            if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
-                        )
-
-                        updateArtworkAndAccent(track?.contentUri, track?.artworkUri)
                     }
                 }
 
@@ -474,12 +541,59 @@ class NowPlayingFragment : Fragment() {
                 }
             } else {
                 binding.npArtwork.setImageResource(R.drawable.img_aurora_cover)
-                binding.nowPlayingRoot.setBackgroundResource(R.drawable.bg_aurora_backdrop)
+                com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                    binding.nowPlayingRoot,
+                    spec.mode,
+                    viewModel.prefs.value.backdropStyle
+                )
+            }
+        }
+    }
+
+    private fun applyArtworkStyleAndSpin(
+        style: NowPlayingArtworkStyle,
+        isPlaying: Boolean,
+        animationsEnabled: Boolean
+    ) {
+        if (_binding == null) return
+        val density = resources.displayMetrics.density
+        val cornerPx = when (style) {
+            NowPlayingArtworkStyle.VINYL_DISC -> 98f * density
+            NowPlayingArtworkStyle.IMMERSIVE_SQUARE -> 6f * density
+            NowPlayingArtworkStyle.ROUNDED_CARD ->
+                viewModel.prefs.value.cornerStyle.cardRadiusDp.coerceAtLeast(16) * density
+        }
+        binding.npArtwork.shapeAppearanceModel = ShapeAppearanceModel.builder()
+            .setAllCorners(CornerFamily.ROUNDED, cornerPx)
+            .build()
+
+        val shouldSpin = style == NowPlayingArtworkStyle.VINYL_DISC && isPlaying && animationsEnabled
+        if (shouldSpin) {
+            val anim = vinylSpinAnimator ?: ObjectAnimator.ofFloat(binding.npArtwork, View.ROTATION, 0f, 360f).apply {
+                duration = 14_000L
+                repeatCount = ObjectAnimator.INFINITE
+                interpolator = LinearInterpolator()
+            }.also { vinylSpinAnimator = it }
+            if (!anim.isStarted) {
+                anim.start()
+            } else if (anim.isPaused) {
+                anim.resume()
+            }
+        } else {
+            vinylSpinAnimator?.let { anim ->
+                if (anim.isRunning) anim.pause()
+            }
+            if (style != NowPlayingArtworkStyle.VINYL_DISC) {
+                vinylSpinAnimator?.cancel()
+                vinylSpinAnimator = null
+                binding.npArtwork.rotation = 0f
             }
         }
     }
 
     override fun onDestroyView() {
+        vinylSpinAnimator?.cancel()
+        vinylSpinAnimator = null
         super.onDestroyView()
         _binding = null
     }

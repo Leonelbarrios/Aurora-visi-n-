@@ -278,7 +278,12 @@ class VideosFragment : Fragment() {
                         true
                     }
                     3 -> { navigator?.openCollectionsVideosTab(); true }
-                    4 -> { navigator?.openSettingsCategoryScreen("video"); true }
+                    4 -> {
+                        navigator?.openSettingsCategoryScreen(
+                            com.example.ui.settings.SettingsCategoryFragment.CAT_VIDEO_PLAYER
+                        )
+                        true
+                    }
                     5 -> {
                         GlassDialog.builder(requireContext())
                             .setTitle("Limpiar historial de vídeo")

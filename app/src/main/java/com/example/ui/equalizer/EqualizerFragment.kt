@@ -18,6 +18,7 @@ import com.example.databinding.ItemEqBandBinding
 import com.example.domain.model.GamingProfile
 import com.example.presentation.MainViewModel
 import com.example.ui.common.AuroraHostNavigator
+import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.glass.GlassChip
 import com.example.ui.glass.GlassMotion
@@ -123,6 +124,27 @@ class EqualizerFragment : Fragment() {
                         bandHolders.forEach { it.root.glassTier = tier }
                         for (i in 0 until binding.eqPresetChips.childCount) {
                             (binding.eqPresetChips.getChildAt(i) as? GlassChip)?.glassTier = tier
+                        }
+                        AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.equalizerRoot,
+                            spec.mode,
+                            viewModel.prefs.value.backdropStyle
+                        )
+                    }
+                }
+
+                launch {
+                    viewModel.prefs.collect { prefs ->
+                        AuroraPersonalizationRuntime.applyBackdrop(
+                            binding.equalizerRoot,
+                            viewModel.engineSpec.value.mode,
+                            prefs.backdropStyle
+                        )
+                        binding.eqStatusBanner.refreshPersonalization()
+                        binding.eqEffectsCard.refreshPersonalization()
+                        bandHolders.forEach { it.root.refreshPersonalization() }
+                        for (i in 0 until binding.eqPresetChips.childCount) {
+                            (binding.eqPresetChips.getChildAt(i) as? GlassChip)?.refreshPersonalization()
                         }
                     }
                 }

@@ -35,6 +35,8 @@ class AuroraControlCenterSheet : GlassSheet() {
     private val viewModel: MainViewModel by activityViewModels()
 
     private var updatingSliders = false
+    private var lastPlaybackRenderKey: String? = null
+    private var lastVideoQuickKey: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -98,6 +100,10 @@ class AuroraControlCenterSheet : GlassSheet() {
             dismiss()
             navigator?.openSettingsScreen()
         }
+        binding.ccBtnPersonalize.setOnClickListener {
+            dismiss()
+            navigator?.openPersonalizationScreen()
+        }
 
         binding.ccSliderVolume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -127,13 +133,23 @@ class AuroraControlCenterSheet : GlassSheet() {
     }
 
     private fun showTimerPickerDialog() {
-        val labels = arrayOf("15 minutos", "30 minutos", "45 minutos", "60 minutos", "Desactivar")
-        val mins = intArrayOf(15, 30, 45, 60, 0)
+        val labels = arrayOf(
+            "Al terminar pista actual",
+            "15 minutos",
+            "30 minutos",
+            "45 minutos",
+            "60 minutos",
+            "Desactivar"
+        )
+        val mins = intArrayOf(-1, 15, 30, 45, 60, 0)
         GlassDialog.builder(requireContext())
             .setTitle("Temporizador de apagado")
             .setItems(labels) { _, which ->
-                val m = mins[which]
-                if (m > 0) viewModel.startSleepTimer(m) else viewModel.cancelSleepTimer()
+                when (val m = mins[which]) {
+                    -1 -> viewModel.toggleSleepAfterCurrentTrack()
+                    0 -> viewModel.cancelSleepTimer()
+                    else -> viewModel.startSleepTimer(m)
+                }
             }
             .setNegativeButton("Cancelar", null)
             .show()
@@ -153,6 +169,7 @@ class AuroraControlCenterSheet : GlassSheet() {
                         binding.ccBtnLibrary.glassTier = tier
                         binding.ccBtnVideos.glassTier = tier
                         binding.ccBtnSettings.glassTier = tier
+                        binding.ccBtnPersonalize.glassTier = tier
                         binding.ccBtnPlayPause.glassTier = tier
                         binding.ccBtnPrev.glassTier = tier
                         binding.ccBtnNext.glassTier = tier
@@ -195,59 +212,91 @@ class AuroraControlCenterSheet : GlassSheet() {
                         binding.ccSliderBrightness.progress = pct - 60
                         binding.ccBrightnessValue.text = "${pct}%"
                         updatingSliders = false
+                        binding.ccPlaybackCard.refreshPersonalization()
+                        binding.ccSlidersCard.refreshPersonalization()
+                        binding.ccGamingCard.refreshPersonalization()
+                        binding.ccChipEq.refreshPersonalization()
+                        binding.ccChipTimer.refreshPersonalization()
+                        binding.ccBtnLibrary.refreshPersonalization()
+                        binding.ccBtnVideos.refreshPersonalization()
+                        binding.ccBtnSettings.refreshPersonalization()
+                        binding.ccBtnPersonalize.refreshPersonalization()
+                        binding.ccBtnPlayPause.refreshPersonalization()
+                        binding.ccBtnPrev.refreshPersonalization()
+                        binding.ccBtnNext.refreshPersonalization()
+                        binding.ccChipShuffle.refreshPersonalization()
+                        binding.ccChipRepeat.refreshPersonalization()
+                        binding.ccChipFavorite.refreshPersonalization()
+                        binding.ccChipPremium.refreshPersonalization()
+                        binding.ccChipBalanced.refreshPersonalization()
+                        binding.ccChipExtreme.refreshPersonalization()
+                        binding.ccSleep15.refreshPersonalization()
+                        binding.ccSleep30.refreshPersonalization()
+                        binding.ccSleep45.refreshPersonalization()
+                        binding.ccSleep60.refreshPersonalization()
+                        binding.ccSleepOff.refreshPersonalization()
                     }
                 }
 
                 launch {
                     viewModel.playbackState.collect { pb ->
                         val track = pb.currentTrack
-                        binding.ccTrackTitle.text = track?.title ?: "Sin pista activa"
-                        binding.ccTrackArtist.text = track?.let { "${it.artist} · ${it.album}" }
-                            ?: "Toca para abrir reproductor"
-                        binding.ccArtwork.bindSingle(
-                            trackUri = track?.contentUri,
-                            artworkUri = track?.artworkUri,
-                            artworkCache = viewModel.artworkCache,
-                            allowArtwork = viewModel.engineSpec.value.artworkAllowed,
-                            targetPx = 128
-                        )
-                        binding.ccBtnPlayPause.setImageResource(
-                            if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-                        )
-                        binding.ccBtnPlayPause.isSelected = pb.isPlaying
-
-                        binding.ccChipShuffle.isSelected = pb.shuffleEnabled
-                        binding.ccChipRepeat.isSelected = pb.repeatMode != AuroraRepeatMode.OFF
-                        binding.ccChipRepeat.setLabel(
-                            when (pb.repeatMode) {
-                                AuroraRepeatMode.OFF -> "Repetir"
-                                AuroraRepeatMode.ALL -> "Repetir todo"
-                                AuroraRepeatMode.ONE -> "Repetir 1"
-                            }
-                        )
-
+                        val allowArt = viewModel.engineSpec.value.artworkAllowed
                         val isFav = track != null && track.contentUri in viewModel.favoriteUris.value
-                        binding.ccChipFavorite.isSelected = isFav
-                        binding.ccChipFavorite.setIcon(
-                            if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
-                        )
-
-                        updatingSliders = true
                         val volPct = (pb.volume * 100).toInt().coerceIn(0, 100)
-                        binding.ccSliderVolume.progress = volPct
-                        binding.ccVolumeValue.text = "${volPct}%"
-                        updatingSliders = false
+                        val key = "${track?.contentUri}|${track?.artworkUri}|${pb.isPlaying}|${pb.shuffleEnabled}|${pb.repeatMode}|$isFav|$volPct|$allowArt"
+                        if (lastPlaybackRenderKey != key) {
+                            lastPlaybackRenderKey = key
+                            binding.ccTrackTitle.text = track?.title ?: "Sin pista activa"
+                            binding.ccTrackArtist.text = track?.let { "${it.artist} · ${it.album}" }
+                                ?: "Toca para abrir reproductor"
+                            binding.ccArtwork.bindSingle(
+                                trackUri = track?.contentUri,
+                                artworkUri = track?.artworkUri,
+                                artworkCache = viewModel.artworkCache,
+                                allowArtwork = allowArt,
+                                targetPx = 128
+                            )
+                            binding.ccBtnPlayPause.setImageResource(
+                                if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                            )
+                            binding.ccBtnPlayPause.isSelected = pb.isPlaying
+
+                            binding.ccChipShuffle.isSelected = pb.shuffleEnabled
+                            binding.ccChipRepeat.isSelected = pb.repeatMode != AuroraRepeatMode.OFF
+                            binding.ccChipRepeat.setLabel(
+                                when (pb.repeatMode) {
+                                    AuroraRepeatMode.OFF -> "Repetir"
+                                    AuroraRepeatMode.ALL -> "Repetir todo"
+                                    AuroraRepeatMode.ONE -> "Repetir 1"
+                                }
+                            )
+
+                            binding.ccChipFavorite.isSelected = isFav
+                            binding.ccChipFavorite.setIcon(
+                                if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                            )
+
+                            updatingSliders = true
+                            binding.ccSliderVolume.progress = volPct
+                            binding.ccVolumeValue.text = "${volPct}%"
+                            updatingSliders = false
+                        }
 
                         val remaining = pb.sleepTimerRemainingMs
-                        binding.ccSleepStatus.text = if (remaining > 0L) {
-                            "Apagado en ${FormatUtils.formatDuration(remaining)}"
-                        } else {
-                            "Temporizador"
+                        binding.ccSleepStatus.text = when {
+                            pb.sleepAfterCurrentTrack -> "Se detendrá al terminar pista"
+                            remaining > 0L -> "Apagado en ${FormatUtils.formatDuration(remaining)}"
+                            else -> "Temporizador"
                         }
                         binding.ccChipTimer.setText(
-                            if (remaining > 0L) FormatUtils.formatDuration(remaining) else "Temporizador"
+                            when {
+                                pb.sleepAfterCurrentTrack -> "Fin pista"
+                                remaining > 0L -> FormatUtils.formatDuration(remaining)
+                                else -> "Temporizador"
+                            }
                         )
-                        binding.ccSleepOff.isSelected = remaining == 0L
+                        binding.ccSleepOff.isSelected = remaining == 0L && !pb.sleepAfterCurrentTrack
                         binding.ccSleep15.isSelected = remaining in 1L..900_000L
                         binding.ccSleep30.isSelected = remaining in 900_001L..1_800_000L
                         binding.ccSleep45.isSelected = remaining in 1_800_001L..2_700_000L
@@ -307,14 +356,18 @@ class AuroraControlCenterSheet : GlassSheet() {
             val posText = FormatUtils.formatDuration(active.positionMs.coerceAtLeast(0L))
             binding.ccVideoQuickSubtitle.text =
                 if (active.isPlaying) "Vídeo activo · $posText" else "Vídeo en pausa · $posText"
-            VideoArtworkBinder.bind(
-                imageView = binding.ccVideoQuickThumb,
-                videoUri = matched.contentUri,
-                artworkCache = viewModel.artworkCache,
-                allowArtwork = allowArtwork,
-                targetWidthPx = 120,
-                targetHeightPx = 80
-            )
+            val thumbKey = "active|${matched.contentUri}|$allowArtwork"
+            if (lastVideoQuickKey != thumbKey) {
+                lastVideoQuickKey = thumbKey
+                VideoArtworkBinder.bind(
+                    imageView = binding.ccVideoQuickThumb,
+                    videoUri = matched.contentUri,
+                    artworkCache = viewModel.artworkCache,
+                    allowArtwork = allowArtwork,
+                    targetWidthPx = 120,
+                    targetHeightPx = 80
+                )
+            }
             binding.ccVideoQuickRow.setOnClickListener {
                 dismiss()
                 navigator?.openVideoPlayer(matched, startFromBeginning = false)
@@ -329,19 +382,24 @@ class AuroraControlCenterSheet : GlassSheet() {
             binding.ccVideoQuickTitle.text = nextResume.title
             binding.ccVideoQuickSubtitle.text =
                 "Continuar viendo · ${FormatUtils.formatDuration(nextResume.lastPositionMs)}"
-            VideoArtworkBinder.bind(
-                imageView = binding.ccVideoQuickThumb,
-                videoUri = nextResume.contentUri,
-                artworkCache = viewModel.artworkCache,
-                allowArtwork = allowArtwork,
-                targetWidthPx = 120,
-                targetHeightPx = 80
-            )
+            val thumbKey = "resume|${nextResume.contentUri}|$allowArtwork"
+            if (lastVideoQuickKey != thumbKey) {
+                lastVideoQuickKey = thumbKey
+                VideoArtworkBinder.bind(
+                    imageView = binding.ccVideoQuickThumb,
+                    videoUri = nextResume.contentUri,
+                    artworkCache = viewModel.artworkCache,
+                    allowArtwork = allowArtwork,
+                    targetWidthPx = 120,
+                    targetHeightPx = 80
+                )
+            }
             binding.ccVideoQuickRow.setOnClickListener {
                 dismiss()
                 navigator?.openVideoPlayer(nextResume, startFromBeginning = false)
             }
         } else {
+            lastVideoQuickKey = null
             binding.ccVideoDivider.visibility = View.GONE
             binding.ccVideoQuickRow.visibility = View.GONE
             binding.ccVideoQuickRow.setOnClickListener(null)

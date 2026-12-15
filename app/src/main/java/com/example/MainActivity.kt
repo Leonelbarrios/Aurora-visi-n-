@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.GestureDetector
@@ -15,7 +16,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,18 +26,23 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.core.PermissionHelper
 import com.example.databinding.ActivityMainBinding
+import com.example.domain.model.AuroraAccentStyle
+import com.example.domain.model.AuroraBackdropStyle
+import com.example.domain.model.AuroraSplashStyle
 import com.example.domain.model.ThemePreference
 import com.example.domain.model.VideoItem
 import com.example.gaming.AuroraEngineMode
 import com.example.presentation.MainViewModel
+import com.example.ui.common.AuroraHostNavigator
+import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.common.AuroraThemeColors
 import com.example.ui.common.ArtworkBinder
-import com.example.ui.common.AuroraHostNavigator
 import com.example.ui.control.AuroraControlCenterSheet
 import com.example.ui.equalizer.EqualizerFragment
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.home.HomeFragment
 import com.example.ui.library.LibraryFragment
+import com.example.ui.personalization.PersonalizationFragment
 import com.example.ui.player.NowPlayingFragment
 import com.example.ui.playlists.PlaylistDetailFragment
 import com.example.ui.playlists.PlaylistsFragment
@@ -70,9 +75,11 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
 
     private var currentTab: TopTab = TopTab.HOME
     private var appliedTheme: ThemePreference? = null
+    private var appliedAccent: AuroraAccentStyle? = null
     private var sysBarsTop: Int = 0
     private var sysBarsBottom: Int = 0
     private var lastIsFullScreen: Boolean = false
+    private var lastMiniRenderKey: String? = null
     private val splashController = AuroraSplashController()
     private val tabBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -118,14 +125,19 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val initialTheme = viewModel.prefs.value.themePreference
-        appliedTheme = initialTheme
-        val styleRes = resolveStyleForTheme(initialTheme)
+        val initialPrefs = viewModel.prefs.value
+        AuroraPersonalizationRuntime.syncFromPrefs(initialPrefs)
+        appliedTheme = initialPrefs.themePreference
+        appliedAccent = initialPrefs.accentStyle
+        val styleRes = resolveStyleForTheme(initialPrefs.themePreference)
         setTheme(styleRes)
+        val isLightTheme = styleRes == R.style.Theme_AuroraMusic_Light
+        resolveAccentOverlay(initialPrefs.accentStyle, isLightTheme)?.let {
+            theme.applyStyle(it, true)
+        }
 
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val isLightTheme = styleRes == R.style.Theme_AuroraMusic_Light
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = isLightTheme
             isAppearanceLightNavigationBars = isLightTheme
@@ -163,6 +175,9 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                     subtitleView = binding.splashSubtitle,
                     bars = listOf(binding.splashBar1, binding.splashBar2, binding.splashBar3),
                     mode = viewModel.engineSpec.value.mode,
+                    splashStyle = initialPrefs.splashStyle,
+                    cosmicCanvas = binding.splashCosmicCanvas,
+                    hintView = binding.splashHint,
                     onComplete = { }
                 )
             }
@@ -201,6 +216,32 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                 val nightFlags = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
                 if (nightFlags == Configuration.UI_MODE_NIGHT_YES) R.style.Theme_AuroraMusic
                 else R.style.Theme_AuroraMusic_Light
+            }
+        }
+    }
+
+    private fun resolveAccentOverlay(accent: AuroraAccentStyle, isLight: Boolean): Int? {
+        return when (accent) {
+            AuroraAccentStyle.CYAN -> null
+            AuroraAccentStyle.EMERALD -> if (isLight) {
+                R.style.ThemeOverlay_Aurora_Accent_Emerald_Light
+            } else {
+                R.style.ThemeOverlay_Aurora_Accent_Emerald
+            }
+            AuroraAccentStyle.VIOLET -> if (isLight) {
+                R.style.ThemeOverlay_Aurora_Accent_Violet_Light
+            } else {
+                R.style.ThemeOverlay_Aurora_Accent_Violet
+            }
+            AuroraAccentStyle.CORAL -> if (isLight) {
+                R.style.ThemeOverlay_Aurora_Accent_Coral_Light
+            } else {
+                R.style.ThemeOverlay_Aurora_Accent_Coral
+            }
+            AuroraAccentStyle.GOLD -> if (isLight) {
+                R.style.ThemeOverlay_Aurora_Accent_Gold_Light
+            } else {
+                R.style.ThemeOverlay_Aurora_Accent_Gold
             }
         }
     }
@@ -394,7 +435,8 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
             current is NowPlayingFragment ||
             current is EqualizerFragment ||
             current is SettingsFragment ||
-            current is SettingsCategoryFragment
+            current is SettingsCategoryFragment ||
+            current is PersonalizationFragment
         val isWideTablet = resources.configuration.screenWidthDp >= 840
         lastIsFullScreen = isFullScreen
 
@@ -414,37 +456,83 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         binding.miniPlayerCard.visibility = if (shouldShow) View.VISIBLE else View.GONE
     }
 
+    private fun applyRootBackdrop(
+        mode: AuroraEngineMode = viewModel.engineSpec.value.mode,
+        backdrop: AuroraBackdropStyle = viewModel.prefs.value.backdropStyle
+    ) {
+        if (mode == AuroraEngineMode.GAMING_EXTREME) {
+            binding.rootContainer.setBackgroundColor(
+                AuroraThemeColors.resolve(
+                    this,
+                    R.attr.auroraColorCanvas,
+                    R.color.aurora_obsidian
+                )
+            )
+            return
+        }
+        when (backdrop) {
+            AuroraBackdropStyle.AURORA_GLOW -> binding.rootContainer.setBackgroundResource(R.drawable.bg_aurora_backdrop)
+            AuroraBackdropStyle.DEEP_SPACE -> binding.rootContainer.setBackgroundColor(
+                AuroraThemeColors.resolve(
+                    this,
+                    R.attr.auroraColorCanvas,
+                    R.color.aurora_obsidian
+                )
+            )
+            AuroraBackdropStyle.PURE_BLACK -> binding.rootContainer.setBackgroundColor(Color.BLACK)
+        }
+    }
+
     private fun observeAppState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.prefs.collect { prefs ->
-                        val prev = appliedTheme
-                        if (prev != null && prev != prefs.themePreference) {
+                        AuroraPersonalizationRuntime.syncFromPrefs(prefs)
+                        val themeChanged = appliedTheme != null && appliedTheme != prefs.themePreference
+                        val accentChanged = appliedAccent != null && appliedAccent != prefs.accentStyle
+                        if (themeChanged || accentChanged) {
                             appliedTheme = prefs.themePreference
+                            appliedAccent = prefs.accentStyle
                             recreate()
+                            return@collect
                         }
                         binding.uiBrightnessOverlay.alpha = (1f - prefs.uiBrightness).coerceIn(0f, 0.40f)
+
+                        val labelVis = if (prefs.navLabelsVisible) View.VISIBLE else View.GONE
+                        binding.navHomeLabel.visibility = labelVis
+                        binding.navLibraryLabel.visibility = labelVis
+                        binding.navVideosLabel.visibility = labelVis
+                        binding.navPlaylistsLabel.visibility = labelVis
+                        binding.navSearchLabel.visibility = labelVis
+
+                        binding.miniArtwork.visibility =
+                            if (prefs.miniArtworkVisible && viewModel.engineSpec.value.artworkAllowed) {
+                                View.VISIBLE
+                            } else {
+                                View.GONE
+                            }
+
+                        applyRootBackdrop(viewModel.engineSpec.value.mode, prefs.backdropStyle)
+                        binding.glassNavBar.refreshPersonalization()
+                        binding.miniPlayerCard.refreshPersonalization()
                     }
                 }
 
                 launch {
                     viewModel.engineSpec.collect { spec ->
-                        val isExtreme = spec.mode == AuroraEngineMode.GAMING_EXTREME
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
-                        if (isExtreme) {
-                            binding.rootContainer.setBackgroundColor(
-                                AuroraThemeColors.resolve(
-                                    this@MainActivity,
-                                    R.attr.auroraColorCanvas,
-                                    R.color.aurora_obsidian
-                                )
-                            )
-                        } else {
-                            binding.rootContainer.setBackgroundResource(R.drawable.bg_aurora_backdrop)
-                        }
+                        applyRootBackdrop(spec.mode, viewModel.prefs.value.backdropStyle)
                         binding.glassNavBar.glassTier = tier
                         binding.miniPlayerCard.glassTier = tier
+                        binding.glassNavBar.refreshPersonalization()
+                        binding.miniPlayerCard.refreshPersonalization()
+                        binding.miniArtwork.visibility =
+                            if (viewModel.prefs.value.miniArtworkVisible && spec.artworkAllowed) {
+                                View.VISIBLE
+                            } else {
+                                View.GONE
+                            }
                     }
                 }
 
@@ -453,33 +541,40 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                         updateMiniPlayerVisibility()
                         val track = pb.currentTrack
                         if (track != null) {
-                            binding.miniTitle.text = track.title
-                            binding.miniArtist.text = track.artist
-                            binding.miniPlayPause.setImageResource(
-                                if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-                            )
+                            val allowArt = viewModel.engineSpec.value.artworkAllowed
                             val isFav = track.contentUri in viewModel.favoriteUris.value
-                            binding.miniFavorite.setImageResource(
-                                if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
-                            )
-                            binding.miniFavorite.setColorFilter(
-                                AuroraThemeColors.resolve(
-                                    this@MainActivity,
-                                    if (isFav) R.attr.auroraColorAccent else R.attr.auroraColorTextSecondary,
-                                    if (isFav) R.color.aurora_ice_cyan else R.color.aurora_muted_silver
+                            val renderKey = "${track.contentUri}|${track.artworkUri}|${pb.isPlaying}|$isFav|$allowArt"
+                            if (lastMiniRenderKey != renderKey) {
+                                lastMiniRenderKey = renderKey
+                                binding.miniTitle.text = track.title
+                                binding.miniArtist.text = track.artist
+                                binding.miniPlayPause.setImageResource(
+                                    if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
                                 )
-                            )
+                                binding.miniFavorite.setImageResource(
+                                    if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                                )
+                                binding.miniFavorite.setColorFilter(
+                                    AuroraThemeColors.resolve(
+                                        this@MainActivity,
+                                        if (isFav) R.attr.auroraColorAccent else R.attr.auroraColorTextSecondary,
+                                        if (isFav) R.color.aurora_ice_cyan else R.color.aurora_muted_silver
+                                    )
+                                )
+                                ArtworkBinder.bind(
+                                    imageView = binding.miniArtwork,
+                                    trackUri = track.contentUri,
+                                    artworkUri = track.artworkUri,
+                                    artworkCache = viewModel.artworkCache,
+                                    allowArtwork = allowArt,
+                                    targetPx = 120
+                                )
+                            }
                             val dur = pb.durationMs.coerceAtLeast(1L)
                             binding.miniProgress.progress =
                                 ((pb.positionMs * 1000L) / dur).toInt().coerceIn(0, 1000)
-                            ArtworkBinder.bind(
-                                imageView = binding.miniArtwork,
-                                trackUri = track.contentUri,
-                                artworkUri = track.artworkUri,
-                                artworkCache = viewModel.artworkCache,
-                                allowArtwork = viewModel.engineSpec.value.artworkAllowed,
-                                targetPx = 120
-                            )
+                        } else {
+                            lastMiniRenderKey = null
                         }
                         pb.errorMessage?.let { msg ->
                             Snackbar.make(binding.rootContainer, msg, Snackbar.LENGTH_SHORT).show()
@@ -582,6 +677,28 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
 
     override fun openSettingsCategoryScreen(categoryKey: String) {
         openSecondaryScreen(SettingsCategoryFragment.newInstance(categoryKey), "SETTINGS_$categoryKey")
+    }
+
+    override fun openPersonalizationScreen() {
+        openSecondaryScreen(PersonalizationFragment(), "PERSONALIZATION")
+    }
+
+    override fun replayCosmicSplash() {
+        splashController.cancel(binding.splashOverlay)
+        splashController.start(
+            overlay = binding.splashOverlay,
+            logoCard = binding.splashLogoCard,
+            outerHalo = binding.splashHaloOuter,
+            innerHalo = binding.splashHaloInner,
+            titleView = binding.splashTitle,
+            subtitleView = binding.splashSubtitle,
+            bars = listOf(binding.splashBar1, binding.splashBar2, binding.splashBar3),
+            mode = AuroraEngineMode.PREMIUM_MODE,
+            splashStyle = AuroraSplashStyle.COSMIC_AURORA,
+            cosmicCanvas = binding.splashCosmicCanvas,
+            hintView = binding.splashHint,
+            onComplete = { }
+        )
     }
 
     override fun openControlCenter() {

@@ -19,6 +19,7 @@ import com.example.domain.model.ThemePreference
 import com.example.domain.model.VisualQuality
 import com.example.presentation.MainViewModel
 import com.example.ui.common.AuroraHostNavigator
+import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.glass.AuroraGlassTier
 import kotlinx.coroutines.launch
 
@@ -53,6 +54,9 @@ class SettingsFragment : Fragment() {
         binding.chipSettingsSecGeneral.setOnClickListener { applySectionFilter(SettingsSectionFilter.GENERAL) }
         applySectionFilter(SettingsSectionFilter.ALL)
 
+        binding.settingsCatPersonalization.setOnClickListener {
+            navigator?.openPersonalizationScreen()
+        }
         binding.settingsCatAppearance.setOnClickListener {
             navigator?.openSettingsCategoryScreen(SettingsCategoryFragment.CAT_APPEARANCE)
         }
@@ -91,7 +95,7 @@ class SettingsFragment : Fragment() {
         }
 
         val hw = DeviceTierHelper.inspect(requireContext())
-        binding.summaryAbout.text = "Aurora Visión 1.0.0 · RAM ${hw.totalRamMb} MB"
+        binding.summaryAbout.text = "Aurora Music Player 1.0.0 · RAM ${hw.totalRamMb} MB"
 
         viewModel.refreshMemoryTelemetry()
         observeSummaries()
@@ -167,21 +171,23 @@ class SettingsFragment : Fragment() {
                         binding.chipSettingsSecMusic.glassTier = tier
                         binding.chipSettingsSecVideo.glassTier = tier
                         binding.chipSettingsSecGeneral.glassTier = tier
-                        val groupBg = if (tier == AuroraGlassTier.GAMING_EXTREME) {
-                            com.example.R.drawable.bg_liquid_glass_solid
-                        } else {
-                            com.example.R.drawable.bg_settings_group
-                        }
-                        binding.settingsGroupInterface.setBackgroundResource(groupBg)
-                        binding.settingsGroupAudio.setBackgroundResource(groupBg)
-                        binding.settingsGroupVideo.setBackgroundResource(groupBg)
-                        binding.settingsGroupPerformance.setBackgroundResource(groupBg)
-                        binding.settingsGroupSystem.setBackgroundResource(groupBg)
+                        refreshSettingsSurfaceAppearance(tier, spec.mode, viewModel.prefs.value.backdropStyle)
                     }
                 }
 
                 launch {
                     viewModel.prefs.collect { prefs ->
+                        val spec = viewModel.engineSpec.value
+                        val tier = AuroraGlassTier.fromEngineMode(spec.mode)
+                        refreshSettingsSurfaceAppearance(tier, spec.mode, prefs.backdropStyle)
+                        binding.chipSettingsSecAll.refreshPersonalization()
+                        binding.chipSettingsSecMusic.refreshPersonalization()
+                        binding.chipSettingsSecVideo.refreshPersonalization()
+                        binding.chipSettingsSecGeneral.refreshPersonalization()
+                        val glassPct = (prefs.glassSurfaceAlpha * 100).toInt().coerceIn(55, 100)
+                        binding.summaryPersonalization.text =
+                            "${prefs.accentStyle.label} · ${prefs.backdropStyle.label} · Cristal $glassPct%"
+
                         val themeStr = when (prefs.themePreference) {
                             ThemePreference.DARK -> "Oscuro"
                             ThemePreference.LIGHT -> "Claro"
@@ -194,11 +200,13 @@ class SettingsFragment : Fragment() {
                         val brightPct = (prefs.uiBrightness * 100).toInt().coerceIn(60, 100)
                         binding.summaryAppearance.text = "$themeStr · $qualityStr · Brillo $brightPct%"
 
-                        binding.summaryAudio.text = when (prefs.interruptionPolicy) {
-                            InterruptionPolicy.DUCK_VOLUME -> "Audio Focus: Atenuar (Ducking)"
-                            InterruptionPolicy.PAUSE_AND_RESUME -> "Audio Focus: Pausar y reanudar"
+                        val focusStr = when (prefs.interruptionPolicy) {
+                            InterruptionPolicy.DUCK_VOLUME -> "Audio Focus: Atenuar"
+                            InterruptionPolicy.PAUSE_AND_RESUME -> "Audio Focus: Pausar/reanudar"
                             InterruptionPolicy.PAUSE_MANUAL_RESUME -> "Audio Focus: Pausa manual"
                         }
+                        val silenceStr = if (prefs.skipSilenceEnabled) " · Sin silencios" else ""
+                        binding.summaryAudio.text = "$focusStr$silenceStr"
 
                         binding.summaryGaming.text = when (prefs.gamingProfile) {
                             GamingProfile.OFF -> "Premium: Liquid Glass y portadas activos"
@@ -218,11 +226,12 @@ class SettingsFragment : Fragment() {
                 launch {
                     viewModel.playbackState.collect { pb ->
                         val rem = pb.sleepTimerRemainingMs
-                        binding.summaryPlayback.text = if (rem > 0L) {
-                            "Temporizador activo: ${FormatUtils.formatDuration(rem)}"
-                        } else {
-                            pb.currentTrack?.let { "Última pista: ${it.title}" }
-                                ?: "Reanudación automática · Temporizador inactivo"
+                        val speedTag = "${pb.playbackSpeed}x"
+                        binding.summaryPlayback.text = when {
+                            pb.sleepAfterCurrentTrack -> "$speedTag · Se detendrá al terminar pista"
+                            rem > 0L -> "$speedTag · Temporizador: ${FormatUtils.formatDuration(rem)}"
+                            else -> pb.currentTrack?.let { "$speedTag · Última: ${it.title}" }
+                                ?: "$speedTag · Temporizador inactivo"
                         }
                     }
                 }
@@ -240,8 +249,13 @@ class SettingsFragment : Fragment() {
 
                 launch {
                     viewModel.allTracks.collect { list ->
-                        binding.summaryLibrary.text =
-                            if (list.size == 1) "1 canción indexada" else "${list.size} canciones indexadas"
+                        val totalDurationMs = list.sumOf { it.durationMs.coerceAtLeast(0L) }
+                        val trackLabel = if (list.size == 1) "1 canción" else "${list.size} canciones"
+                        binding.summaryLibrary.text = if (list.isNotEmpty() && totalDurationMs > 0L) {
+                            "$trackLabel · ${FormatUtils.formatDuration(totalDurationMs)} total"
+                        } else {
+                            "$trackLabel indexadas"
+                        }
                     }
                 }
 
@@ -259,6 +273,37 @@ class SettingsFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    private fun refreshSettingsSurfaceAppearance(
+        tier: AuroraGlassTier,
+        mode: com.example.gaming.AuroraEngineMode,
+        backdrop: com.example.domain.model.AuroraBackdropStyle
+    ) {
+        AuroraPersonalizationRuntime.applyBackdrop(binding.settingsRoot, mode, backdrop)
+        val groupBg = if (tier == AuroraGlassTier.GAMING_EXTREME) {
+            com.example.R.drawable.bg_liquid_glass_solid
+        } else {
+            com.example.R.drawable.bg_settings_group
+        }
+        val radius = AuroraPersonalizationRuntime.cardCornerRadiusDp(compact = false)
+        val alphaScale = if (tier == AuroraGlassTier.PREMIUM) AuroraPersonalizationRuntime.glassSurfaceAlpha else null
+        listOf(
+            binding.settingsGroupInterface,
+            binding.settingsGroupAudio,
+            binding.settingsGroupVideo,
+            binding.settingsGroupPerformance,
+            binding.settingsGroupSystem
+        ).forEach { group ->
+            AuroraPersonalizationRuntime.applyGlassBackground(
+                view = group,
+                bgRes = groupBg,
+                radiusDp = radius,
+                alphaScale = alphaScale,
+                applySpecularBorder = tier != AuroraGlassTier.GAMING_EXTREME,
+                specularHighlight = tier == AuroraGlassTier.PREMIUM
+            )
         }
     }
 

@@ -33,6 +33,7 @@ class QueueBottomSheetDialogFragment : GlassSheet() {
     private var upcomingStartIndex = 0
     private var dragStartPos = -1
     private var dragCurrentPos = -1
+    private var lastQueueRenderKey: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -165,11 +166,24 @@ class QueueBottomSheetDialogFragment : GlassSheet() {
                         queueAdapter.allowArtwork = spec.artworkAllowed
                         binding.btnQueueMore.glassTier = tier
                         binding.queueNowPlayingCard.glassTier = tier
+                        lastQueueRenderKey = null
+                    }
+                }
+                launch {
+                    viewModel.prefs.collect {
+                        binding.queueNowPlayingCard.refreshPersonalization()
+                        binding.btnQueueMore.refreshPersonalization()
                     }
                 }
                 launch {
                     viewModel.playbackState.collect { pb ->
                         val current = pb.currentTrack
+                        val allowArt = viewModel.engineSpec.value.artworkAllowed
+                        val queueSig = pb.queue.joinToString("|") { it.contentUri }
+                        val renderKey = "${current?.contentUri}|${pb.currentIndex}|${pb.isPlaying}|$allowArt|$queueSig"
+                        if (lastQueueRenderKey == renderKey) return@collect
+                        lastQueueRenderKey = renderKey
+
                         if (current != null && pb.currentIndex in pb.queue.indices) {
                             upcomingStartIndex = pb.currentIndex + 1
                             binding.queueNowPlayingCard.visibility = View.VISIBLE
@@ -182,7 +196,7 @@ class QueueBottomSheetDialogFragment : GlassSheet() {
                                 trackUri = current.contentUri,
                                 artworkUri = current.artworkUri,
                                 artworkCache = viewModel.artworkCache,
-                                allowArtwork = viewModel.engineSpec.value.artworkAllowed,
+                                allowArtwork = allowArt,
                                 targetPx = 128
                             )
                             val upcoming = pb.queue.drop(upcomingStartIndex)

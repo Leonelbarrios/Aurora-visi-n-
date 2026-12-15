@@ -389,12 +389,12 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Animated Liquid Glass Launch Screen (Aurora Visión) -->
+    <!-- Animated Cosmic Aurora Borealis & Liquid Glass Launch Screen (Aurora Music Player) -->
     <FrameLayout
         android:id="@+id/splash_overlay"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/bg_aurora_backdrop"
+        android:background="@color/aurora_obsidian"
         android:clickable="true"
         android:elevation="24dp"
         android:focusable="true"
@@ -404,6 +404,11 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
+        <com.example.ui.splash.AuroraCosmicSplashView
+            android:id="@+id/splash_cosmic_canvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -412,31 +417,31 @@
             android:paddingHorizontal="24dp">
 
             <FrameLayout
-                android:layout_width="180dp"
-                android:layout_height="180dp">
+                android:layout_width="184dp"
+                android:layout_height="184dp">
 
                 <View
                     android:id="@+id/splash_halo_outer"
-                    android:layout_width="174dp"
-                    android:layout_height="174dp"
+                    android:layout_width="176dp"
+                    android:layout_height="176dp"
                     android:layout_gravity="center"
                     android:background="@drawable/bg_splash_halo_outer" />
 
                 <View
                     android:id="@+id/splash_halo_inner"
-                    android:layout_width="142dp"
-                    android:layout_height="142dp"
+                    android:layout_width="144dp"
+                    android:layout_height="144dp"
                     android:layout_gravity="center"
                     android:background="@drawable/bg_splash_halo_inner" />
 
                 <com.google.android.material.imageview.ShapeableImageView
                     android:id="@+id/splash_logo_card"
-                    android:layout_width="106dp"
-                    android:layout_height="106dp"
+                    android:layout_width="108dp"
+                    android:layout_height="108dp"
                     android:layout_gravity="center"
                     android:contentDescription="@string/app_name"
                     android:scaleType="centerCrop"
-                    android:src="@drawable/img_aurora_vision_logo"
+                    android:src="@drawable/ic_aurora_music_logo_1797002724581"
                     app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkLarge" />
             </FrameLayout>
 
@@ -446,9 +451,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:letterSpacing="0.14"
-                android:text="AURORA VISIÓN"
-                android:textSize="24sp" />
+                android:gravity="center"
+                android:letterSpacing="0.11"
+                android:text="AURORA MUSIC PLAYER"
+                android:textSize="22sp" />
 
             <TextView
                 android:id="@+id/splash_subtitle"
@@ -457,7 +463,7 @@
                 android:layout_marginTop="6dp"
                 android:fontFamily="@font/plus_jakarta_sans"
                 android:letterSpacing="0.12"
-                android:text="MÚSICA &amp; VÍDEO · LIQUID GLASS"
+                android:text="MÚSICA &amp; VÍDEO · COSMIC GLASS"
                 android:textColor="?attr/auroraColorAccent"
                 android:textSize="11.5sp" />
 
@@ -489,6 +495,18 @@
                     android:layout_marginHorizontal="4dp"
                     android:background="@drawable/bg_circle_primary" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/splash_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:alpha="0"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.06"
+                android:text="Toca para omitir"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="11sp" />
         </LinearLayout>
     </FrameLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

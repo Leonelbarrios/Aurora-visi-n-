@@ -130,6 +130,68 @@
             android:orientation="vertical">
 
             <LinearLayout
+                android:id="@+id/settings_cat_personalization"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_glass_row_normal"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="64dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="10dp">
+
+                <ImageView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_circle_primary"
+                    android:contentDescription="@null"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_control_center"
+                    app:tint="@color/aurora_soft_white" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/AuroraBodyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Personalización completa"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/summary_personalization"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:text="Acentos, fondos cósmicos, cristal, vinilo y splash"
+                        android:textColor="?attr/auroraColorAccent"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:contentDescription="@null"
+                    android:rotation="180"
+                    android:src="@drawable/ic_back"
+                    app:tint="?attr/auroraColorTextSecondary" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="62dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <LinearLayout
                 android:id="@+id/settings_cat_appearance"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -912,7 +974,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/plus_jakarta_sans"
-                        android:text="Aurora Visión 1.0.0 — Ultra Light Edition"
+                        android:text="Aurora Music Player 1.0.0 — Ultra Light Edition"
                         android:textColor="?attr/auroraColorTextSecondary"
                         android:textSize="12sp" />
                 </LinearLayout>

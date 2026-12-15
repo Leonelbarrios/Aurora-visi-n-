@@ -418,7 +418,7 @@ class AuroraRedesignRobolectricTest {
         ShadowLooper.idleMainLooper()
         val aboutCat = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as SettingsCategoryFragment
         val aboutText = aboutCat.requireView().findViewById<TextView>(R.id.settings_about_hardware).text.toString()
-        assertTrue(aboutText.contains("Aurora Visión 1.0.0"))
+        assertTrue(aboutText.contains("Aurora Music Player 1.0.0"))
 
         // Back -> open Performance category & clear artwork cache
         activity.navigateBack()
@@ -1729,5 +1729,329 @@ class AuroraRedesignRobolectricTest {
 
         controller.pause().stop().destroy()
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h760dp-xhdpi")
+    fun `etapa 7 personalization hub, cosmic splash, icon rebrand, and enhanced audio playback work cleanly at 360dp`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        ShadowLooper.idleMainLooper()
+
+        val widthPx = activity.resources.displayMetrics.widthPixels
+        val heightPx = activity.resources.displayMetrics.heightPixels
+
+        fun assertInsideScreen360(root: View, vararg viewIds: Int) {
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.AT_MOST)
+            )
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            viewIds.forEach { id ->
+                val child = root.findViewById<View>(id)
+                val name = root.resources.getResourceEntryName(id)
+                assertNotNull("Missing view $name", child)
+                if (child.isShown) {
+                    val loc = IntArray(2)
+                    val rootLoc = IntArray(2)
+                    child.getLocationOnScreen(loc)
+                    root.getLocationOnScreen(rootLoc)
+                    val relLeft = loc[0] - rootLoc[0]
+                    val relRight = relLeft + child.width
+                    assertTrue("View $name width=${child.width} must be > 0", child.width > 0)
+                    assertTrue("View $name left=$relLeft < 0", relLeft >= 0)
+                    assertTrue("View $name right=$relRight > screen=$widthPx", relRight <= widthPx)
+                }
+            }
+        }
+
+        // 1. Rebrand & custom icon drawable checks
+        assertEquals("Aurora Music Player", activity.getString(R.string.app_name))
+        assertNotNull(ContextCompat.getDrawable(activity, R.drawable.ic_aurora_music_logo_1797002724581))
+        assertNotNull(ContextCompat.getDrawable(activity, R.mipmap.ic_launcher))
+        assertNotNull(ContextCompat.getDrawable(activity, R.mipmap.ic_launcher_round))
+
+        val homeView = activity.supportFragmentManager.findFragmentByTag("HOME")!!.requireView()
+        assertInsideScreen360(homeView, R.id.home_header, R.id.btn_home_personalize)
+
+        // 2. Cosmic Aurora Borealis Splash Controller & Canvas choreography
+        val splashOverlay = activity.findViewById<View>(R.id.splash_overlay)
+        val cosmicCanvas = activity.findViewById<com.example.ui.splash.AuroraCosmicSplashView>(R.id.splash_cosmic_canvas)
+        assertNotNull(cosmicCanvas)
+        assertEquals("AURORA MUSIC PLAYER", activity.findViewById<TextView>(R.id.splash_title).text.toString())
+
+        val testSplash = com.example.ui.splash.AuroraSplashController()
+        testSplash.start(
+            overlay = splashOverlay,
+            logoCard = activity.findViewById(R.id.splash_logo_card),
+            outerHalo = activity.findViewById(R.id.splash_halo_outer),
+            innerHalo = activity.findViewById(R.id.splash_halo_inner),
+            titleView = activity.findViewById(R.id.splash_title),
+            subtitleView = activity.findViewById(R.id.splash_subtitle),
+            bars = listOf(
+                activity.findViewById(R.id.splash_bar_1),
+                activity.findViewById(R.id.splash_bar_2),
+                activity.findViewById(R.id.splash_bar_3)
+            ),
+            mode = AuroraEngineMode.PREMIUM_MODE,
+            splashStyle = com.example.domain.model.AuroraSplashStyle.COSMIC_AURORA,
+            cosmicCanvas = cosmicCanvas,
+            hintView = activity.findViewById(R.id.splash_hint),
+            onComplete = {}
+        )
+        assertEquals(View.VISIBLE, splashOverlay.visibility)
+        testSplash.dismiss(splashOverlay, cosmicCanvas)
+        ShadowLooper.idleMainLooper()
+        // Instant / Gaming Extreme skips overlay immediately
+        testSplash.start(
+            overlay = splashOverlay,
+            logoCard = activity.findViewById(R.id.splash_logo_card),
+            outerHalo = activity.findViewById(R.id.splash_halo_outer),
+            innerHalo = activity.findViewById(R.id.splash_halo_inner),
+            titleView = activity.findViewById(R.id.splash_title),
+            subtitleView = activity.findViewById(R.id.splash_subtitle),
+            bars = emptyList(),
+            mode = AuroraEngineMode.GAMING_EXTREME,
+            splashStyle = com.example.domain.model.AuroraSplashStyle.INSTANT,
+            cosmicCanvas = cosmicCanvas,
+            onComplete = {}
+        )
+        assertEquals(View.GONE, splashOverlay.visibility)
+        testSplash.cancel(splashOverlay)
+
+        // 3. Open Personalization Studio from Settings & verify 360dp bounds + live toggles
+        activity.openSettingsScreen()
+        ShadowLooper.idleMainLooper()
+        val settingsView = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)!!.requireView()
+        assertInsideScreen360(settingsView, R.id.settings_cat_personalization)
+        settingsView.findViewById<View>(R.id.settings_cat_personalization).performClick()
+        ShadowLooper.idleMainLooper()
+
+        val persFrag = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
+            as com.example.ui.personalization.PersonalizationFragment
+        val pRoot = persFrag.requireView()
+        assertInsideScreen360(
+            pRoot,
+            R.id.pers_preview_card,
+            R.id.chip_preset_polar,
+            R.id.chip_preset_boreal,
+            R.id.chip_accent_cyan,
+            R.id.chip_accent_emerald,
+            R.id.chip_backdrop_aurora,
+            R.id.chip_backdrop_oled,
+            R.id.chip_art_vinyl,
+            R.id.chip_splash_cosmic,
+            R.id.btn_pers_preview_splash,
+            R.id.btn_pers_reset_all
+        )
+
+        val vm = ViewModelProvider(activity)[MainViewModel::class.java]
+
+        fun awaitPrefs(
+            timeoutMs: Long = 5_000L,
+            predicate: (com.example.preferences.AuroraPrefsSnapshot) -> Boolean
+        ): com.example.preferences.AuroraPrefsSnapshot {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                ShadowLooper.idleMainLooper()
+                val snap = vm.prefs.value
+                if (predicate(snap)) return snap
+                Thread.sleep(15)
+            }
+            ShadowLooper.idleMainLooper()
+            val last = vm.prefs.value
+            assertTrue("Timed out waiting for prefs condition; last=$last", predicate(last))
+            return last
+        }
+
+        // Toggle backdrop, vinyl disc, splash style, and chrome labels/mini-art
+        ShadowLooper.idleMainLooper()
+        pRoot.findViewById<View>(R.id.chip_backdrop_oled).performClick()
+        pRoot.findViewById<View>(R.id.chip_art_vinyl).performClick()
+        pRoot.findViewById<View>(R.id.chip_splash_minimal).performClick()
+        pRoot.findViewById<android.widget.CompoundButton>(R.id.switch_pers_nav_labels).isChecked = false
+        pRoot.findViewById<android.widget.CompoundButton>(R.id.switch_pers_mini_art).isChecked = false
+        awaitPrefs {
+            it.backdropStyle == com.example.domain.model.AuroraBackdropStyle.PURE_BLACK &&
+                it.artworkStyle == com.example.domain.model.NowPlayingArtworkStyle.VINYL_DISC &&
+                it.splashStyle == com.example.domain.model.AuroraSplashStyle.MINIMAL_GLOW &&
+                !it.navLabelsVisible &&
+                !it.miniArtworkVisible
+        }
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.nav_home_label).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.mini_artwork).visibility)
+
+        // Restore personalization defaults & verify
+        vm.resetPersonalizationDefaults()
+        val restored = awaitPrefs {
+            it.accentStyle == com.example.domain.model.AuroraAccentStyle.CYAN &&
+                it.backdropStyle == com.example.domain.model.AuroraBackdropStyle.AURORA_GLOW &&
+                it.navLabelsVisible &&
+                it.miniArtworkVisible
+        }
+        assertEquals(0.90f, restored.glassSurfaceAlpha, 0.01f)
+        ShadowLooper.idleMainLooper()
+
+        // 4. Settings CAT_PLAYBACK & CAT_AUDIO new controls + 360dp bounds
+        activity.navigateBack()
+        ShadowLooper.idleMainLooper()
+        settingsView.findViewById<View>(R.id.settings_cat_playback).performClick()
+        ShadowLooper.idleMainLooper()
+        val pbCat = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as SettingsCategoryFragment
+        val pbRoot = pbCat.requireView()
+        assertInsideScreen360(
+            pbRoot,
+            R.id.settings_card_playback,
+            R.id.chip_timer_track_end,
+            R.id.chip_aud_speed_085,
+            R.id.chip_aud_speed_100,
+            R.id.chip_aud_speed_125,
+            R.id.chip_aud_speed_150,
+            R.id.switch_auto_resume_start
+        )
+        pbRoot.findViewById<View>(R.id.chip_aud_speed_125).performClick()
+        pbRoot.findViewById<View>(R.id.chip_timer_track_end).performClick()
+        pbRoot.findViewById<android.widget.CompoundButton>(R.id.switch_auto_resume_start).isChecked = false
+        awaitPrefs {
+            kotlin.math.abs(it.audioPlaybackSpeed - 1.25f) < 0.05f && !it.autoResumeOnStart
+        }
+        ShadowLooper.idleMainLooper()
+        assertEquals(1.25f, vm.playbackState.value.playbackSpeed, 0.01f)
+        assertTrue(vm.playbackState.value.sleepAfterCurrentTrack)
+
+        activity.navigateBack()
+        ShadowLooper.idleMainLooper()
+        settingsView.findViewById<View>(R.id.settings_cat_audio).performClick()
+        ShadowLooper.idleMainLooper()
+        val audCat = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as SettingsCategoryFragment
+        val audRoot = audCat.requireView()
+        assertInsideScreen360(audRoot, R.id.settings_card_audio, R.id.switch_skip_silence)
+        audRoot.findViewById<android.widget.CompoundButton>(R.id.switch_skip_silence).isChecked = true
+        val snap = awaitPrefs { it.skipSilenceEnabled }
+        assertEquals(1.25f, snap.audioPlaybackSpeed, 0.01f)
+        assertFalse(snap.autoResumeOnStart)
+        assertTrue(snap.skipSilenceEnabled)
+
+        // Reset defaults cleanly
+        vm.setAudioPlaybackSpeed(1.0f)
+        vm.setAutoResumeOnStart(true)
+        vm.setSkipSilenceEnabled(false)
+        awaitPrefs {
+            kotlin.math.abs(it.audioPlaybackSpeed - 1.0f) < 0.05f &&
+                it.autoResumeOnStart &&
+                !it.skipSilenceEnabled
+        }
+        vm.cancelSleepTimer()
+        ShadowLooper.idleMainLooper()
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h760dp-xhdpi")
+    fun `etapa 8 massive audit, gaming dsp bypass, personalization runtime, video settings route, and ram optimization work`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        ShadowLooper.idleMainLooper()
+
+        val vm = ViewModelProvider(activity)[MainViewModel::class.java]
+
+        fun awaitPrefs(
+            timeoutMs: Long = 5_000L,
+            predicate: (com.example.preferences.AuroraPrefsSnapshot) -> Boolean
+        ): com.example.preferences.AuroraPrefsSnapshot {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                ShadowLooper.idleMainLooper()
+                val snap = vm.prefs.value
+                if (predicate(snap)) return snap
+                Thread.sleep(15)
+            }
+            ShadowLooper.idleMainLooper()
+            val last = vm.prefs.value
+            assertTrue("Timed out waiting for prefs condition; last=$last", predicate(last))
+            return last
+        }
+
+        // 1. Legacy "video" route normalizes cleanly to CAT_VIDEO_PLAYER (never shows empty screen)
+        activity.openSettingsCategoryScreen("video")
+        ShadowLooper.idleMainLooper()
+        val videoCatFrag = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as SettingsCategoryFragment
+        assertEquals(View.VISIBLE, videoCatFrag.requireView().findViewById<View>(R.id.settings_card_video_player).visibility)
+        activity.navigateBack()
+        ShadowLooper.idleMainLooper()
+
+        // 2. Live Personalization Runtime mutates corners and specular strokes while keeping RippleDrawable
+        val card = GlassCard(activity)
+        com.example.ui.common.AuroraPersonalizationRuntime.syncFromPrefs(
+            com.example.preferences.AuroraPrefsSnapshot(
+                cornerStyle = com.example.domain.model.AuroraCornerStyle.COMPACT,
+                specularBordersEnabled = false,
+                uiDensity = com.example.domain.model.AuroraUiDensity.COMPACT
+            )
+        )
+        card.refreshPersonalization()
+        assertTrue(card.background is RippleDrawable)
+        assertEquals(13f, com.example.ui.common.AuroraPersonalizationRuntime.cardCornerRadiusDp(false), 0.01f)
+
+        com.example.ui.common.AuroraPersonalizationRuntime.syncFromPrefs(
+            com.example.preferences.AuroraPrefsSnapshot(
+                cornerStyle = com.example.domain.model.AuroraCornerStyle.PILL,
+                specularBordersEnabled = true,
+                uiDensity = com.example.domain.model.AuroraUiDensity.SPACIOUS
+            )
+        )
+        card.refreshPersonalization()
+        assertTrue(card.background is RippleDrawable)
+        assertEquals(30f, com.example.ui.common.AuroraPersonalizationRuntime.cardCornerRadiusDp(false), 0.01f)
+        com.example.ui.common.AuroraPersonalizationRuntime.syncFromPrefs(com.example.preferences.AuroraPrefsSnapshot())
+
+        // 3. StereoBalanceAudioProcessor forcedBypass performs zero-math PCM passthrough even when panned left
+        val processor = com.example.playback.StereoBalanceAudioProcessor()
+        processor.setBalance(-1.0f)
+        processor.setForcedBypass(true)
+        val input = java.nio.ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        input.putShort(1200.toShort()).putShort(2400.toShort()).putShort(3600.toShort()).putShort(4800.toShort())
+        input.flip()
+        processor.queueInput(input)
+        val out = processor.getOutput().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(1200.toShort(), out.short)
+        assertEquals(2400.toShort(), out.short)
+        assertEquals(3600.toShort(), out.short)
+        assertEquals(4800.toShort(), out.short)
+
+        // 4. Performance settings screen shows RAM optimizer button & invokes optimizeMemoryNow cleanly
+        activity.openSettingsScreen()
+        ShadowLooper.idleMainLooper()
+        val settingsView = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)!!.requireView()
+        settingsView.findViewById<View>(R.id.settings_cat_performance).performClick()
+        ShadowLooper.idleMainLooper()
+        val perfCat = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as SettingsCategoryFragment
+        val perfRoot = perfCat.requireView()
+        assertEquals(View.VISIBLE, perfRoot.findViewById<View>(R.id.settings_card_performance).visibility)
+        val ramBtn = perfRoot.findViewById<View>(R.id.btn_optimize_ram_now)
+        assertNotNull(ramBtn)
+        assertEquals(View.VISIBLE, ramBtn.visibility)
+        ramBtn.performClick()
+        ShadowLooper.idleMainLooper()
+
+        // 5. Gaming Mode switches cleanly, updates engine config & restores cleanly
+        vm.setGamingProfile(GamingProfile.EXTREME)
+        awaitPrefs { it.gamingProfile == GamingProfile.EXTREME }
+        ShadowLooper.idleMainLooper()
+        assertEquals(AuroraEngineMode.GAMING_EXTREME, vm.engineSpec.value.mode)
+        assertFalse(vm.gamingConfig.value.allowBackgroundScan)
+        vm.onBackground()
+        ShadowLooper.idleMainLooper()
+
+        // Restore defaults cleanly
+        vm.setGamingProfile(GamingProfile.OFF)
+        awaitPrefs { it.gamingProfile == GamingProfile.OFF }
+        ShadowLooper.idleMainLooper()
+
+        controller.pause().stop().destroy()
+    }
 }
+
 

@@ -19,6 +19,7 @@ data class LibraryGroupItem(
     val iconRes: Int,
     val artworkTrackUri: String? = null,
     val artworkUri: String? = null,
+    val videoUri: String? = null,
     val tracks: List<Track>
 )
 
@@ -72,7 +73,18 @@ class GroupAdapter(
             binding.groupSubtitle.text = item.subtitle
 
             if (bindArtwork) {
-                if (item.artworkUri != null && item.artworkTrackUri != null && allowArtwork) {
+                if (item.videoUri != null && allowArtwork) {
+                    binding.groupIcon.setPadding(0, 0, 0, 0)
+                    com.example.ui.video.VideoArtworkBinder.bind(
+                        imageView = binding.groupIcon,
+                        videoUri = item.videoUri,
+                        artworkCache = artworkCache,
+                        allowArtwork = true,
+                        targetWidthPx = 128,
+                        targetHeightPx = 128,
+                        fallbackRes = item.iconRes
+                    )
+                } else if (item.artworkUri != null && item.artworkTrackUri != null && allowArtwork) {
                     binding.groupIcon.setPadding(0, 0, 0, 0)
                     ArtworkBinder.bind(
                         imageView = binding.groupIcon,

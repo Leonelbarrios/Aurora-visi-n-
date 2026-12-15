@@ -72,6 +72,59 @@
         <item name="auroraColorPillActiveBottom">@color/aurora_pill_active_bottom</item>
     </style>
 
+    <!-- Accent Theme Overlays applied dynamically from Personalization Studio -->
+    <style name="ThemeOverlay.Aurora.Accent.Emerald" parent="">
+        <item name="colorPrimary">@color/aurora_emerald_deep</item>
+        <item name="auroraColorAccent">@color/aurora_mint_active</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_emerald</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_glow_top_emerald</item>
+    </style>
+
+    <style name="ThemeOverlay.Aurora.Accent.Emerald.Light" parent="">
+        <item name="colorPrimary">@color/aurora_emerald_deep</item>
+        <item name="auroraColorAccent">@color/aurora_emerald_deep</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_emerald</item>
+    </style>
+
+    <style name="ThemeOverlay.Aurora.Accent.Violet" parent="">
+        <item name="colorPrimary">@color/aurora_violet_deep</item>
+        <item name="auroraColorAccent">@color/aurora_violet_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_violet</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_glow_top_violet</item>
+    </style>
+
+    <style name="ThemeOverlay.Aurora.Accent.Violet.Light" parent="">
+        <item name="colorPrimary">@color/aurora_violet_deep</item>
+        <item name="auroraColorAccent">@color/aurora_violet_deep</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_violet</item>
+    </style>
+
+    <style name="ThemeOverlay.Aurora.Accent.Coral" parent="">
+        <item name="colorPrimary">@color/aurora_coral_deep</item>
+        <item name="auroraColorAccent">@color/aurora_coral_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_coral</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_glow_top_coral</item>
+    </style>
+
+    <style name="ThemeOverlay.Aurora.Accent.Coral.Light" parent="">
+        <item name="colorPrimary">@color/aurora_coral_deep</item>
+        <item name="auroraColorAccent">@color/aurora_coral_deep</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_coral</item>
+    </style>
+
+    <style name="ThemeOverlay.Aurora.Accent.Gold" parent="">
+        <item name="colorPrimary">@color/aurora_gold_deep</item>
+        <item name="auroraColorAccent">@color/aurora_gold_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_gold</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_glow_top_gold</item>
+    </style>
+
+    <style name="ThemeOverlay.Aurora.Accent.Gold.Light" parent="">
+        <item name="colorPrimary">@color/aurora_gold_deep</item>
+        <item name="auroraColorAccent">@color/aurora_gold_deep</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_gold</item>
+    </style>
+
     <!-- Backward-compatible alias -->
     <style name="Theme.MyApplication" parent="Theme.AuroraMusic" />
 
@@ -83,6 +136,11 @@
     <style name="ShapeAppearance.Aurora.ArtworkLarge" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">26dp</item>
+    </style>
+
+    <style name="ShapeAppearance.Aurora.Circle" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
     </style>
 
     <style name="AuroraDisplayTitle">

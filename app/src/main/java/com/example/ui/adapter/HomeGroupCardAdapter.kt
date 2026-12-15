@@ -61,7 +61,18 @@ class HomeGroupCardAdapter(
             binding.cardSubtitle.text = item.subtitle
 
             if (bindArtwork) {
-                if (item.artworkUri != null && item.artworkTrackUri != null && allowArtwork) {
+                if (item.videoUri != null && allowArtwork) {
+                    binding.cardArtwork.setPadding(0, 0, 0, 0)
+                    com.example.ui.video.VideoArtworkBinder.bind(
+                        imageView = binding.cardArtwork,
+                        videoUri = item.videoUri,
+                        artworkCache = artworkCache,
+                        allowArtwork = true,
+                        targetWidthPx = 192,
+                        targetHeightPx = 192,
+                        fallbackRes = item.iconRes
+                    )
+                } else if (item.artworkUri != null && item.artworkTrackUri != null && allowArtwork) {
                     binding.cardArtwork.setPadding(0, 0, 0, 0)
                     ArtworkBinder.bind(
                         imageView = binding.cardArtwork,

@@ -29,7 +29,7 @@
                 android:layout_marginEnd="8dp"
                 android:contentDescription="@string/app_name"
                 android:scaleType="centerCrop"
-                android:src="@drawable/img_aurora_vision_logo"
+                android:src="@drawable/ic_aurora_music_logo_1797002724581"
                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
 
             <TextView
@@ -40,7 +40,7 @@
                 android:ellipsize="end"
                 android:letterSpacing="0.08"
                 android:maxLines="1"
-                android:text="AURORA VISIÓN"
+                android:text="AURORA MUSIC"
                 android:textColor="?attr/auroraColorAccent"
                 android:textSize="14sp" />
 
@@ -511,6 +511,68 @@
                 android:text="Buscar canciones, vídeos, artistas o colecciones…"
                 android:textColor="?attr/auroraColorTextSecondary"
                 android:textSize="13sp" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- D2. Personalization Studio Quick Banner -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/btn_home_personalize"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="10dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="52dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp">
+
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_badge_pill"
+                android:contentDescription="@null"
+                android:padding="7dp"
+                android:src="@drawable/ic_control_center"
+                app:tint="?attr/auroraColorAccent" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Estudio de personalización"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/home_personalize_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:maxLines="1"
+                    android:text="Acentos aurora, cristal, vinilo y splash cósmico"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:rotation="180"
+                android:src="@drawable/ic_back"
+                app:tint="?attr/auroraColorTextSecondary" />
         </com.example.ui.glass.GlassCard>
 
         <!-- E. Bento Quick Access: Favoritas + Carpetas -->

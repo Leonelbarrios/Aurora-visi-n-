@@ -9,6 +9,7 @@ import com.example.domain.model.VideoHistoryEntry
 import com.example.domain.model.VideoItem
 import com.example.domain.repository.VideoRepository
 import com.example.library.VideoMediaScanner
+import com.example.performance.GamingModeController
 import com.example.preferences.AuroraPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +25,8 @@ import kotlinx.coroutines.withContext
 class VideoRepositoryImpl(
     private val scanner: VideoMediaScanner,
     private val dao: AuroraDao,
-    private val preferences: AuroraPreferences
+    private val preferences: AuroraPreferences,
+    private val gamingModeController: GamingModeController? = null
 ) : VideoRepository {
 
     private val scanMutex = Mutex()
@@ -91,6 +93,12 @@ class VideoRepositoryImpl(
     }
 
     override suspend fun scanVideos(incremental: Boolean) {
+        if (incremental &&
+            gamingModeController?.config?.value?.allowBackgroundScan == false &&
+            _scannedVideos.value.isNotEmpty()
+        ) {
+            return
+        }
         scanMutex.withLock {
             _isScanning.value = true
             try {

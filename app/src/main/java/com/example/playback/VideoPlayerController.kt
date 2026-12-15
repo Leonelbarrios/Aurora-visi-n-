@@ -20,9 +20,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.core.DeviceTierHelper
 import com.example.domain.model.ActiveVideoSummary
+import com.example.domain.model.GamingProfile
 import com.example.domain.model.VideoAspectMode
 import com.example.domain.model.VideoItem
 import com.example.domain.repository.VideoRepository
+import com.example.performance.GamingModeController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -83,7 +85,8 @@ data class VideoPlayerUiState(
 class VideoPlayerController(
     private val context: Context,
     private val videoRepository: VideoRepository,
-    private val mediaCoordinator: AuroraMediaCoordinator
+    private val mediaCoordinator: AuroraMediaCoordinator,
+    private val gamingModeController: GamingModeController? = null
 ) {
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -106,11 +109,20 @@ class VideoPlayerController(
     fun createPlayerIfNeeded(): ExoPlayer {
         player?.let { return it }
 
-        // Bounded buffers tuned for 2 GB RAM devices (Samsung Galaxy A10)
+        // Bounded buffers tuned for 2 GB RAM devices (Samsung Galaxy A10) and active Gaming profile
         val isLowRam = DeviceTierHelper.inspect(context).recommendedUltraLight
+        val activeProfile = gamingModeController?.config?.value?.profile ?: GamingProfile.OFF
+        val tightBuffer = isLowRam || activeProfile != GamingProfile.OFF
+        val minBufMs = if (activeProfile == GamingProfile.EXTREME) 5_000 else if (tightBuffer) 6_500 else 8_000
+        val maxBufMs = if (activeProfile == GamingProfile.EXTREME) 12_000 else if (tightBuffer) 15_000 else 20_000
+        val targetBytes = when {
+            activeProfile == GamingProfile.EXTREME -> 6 * 1024 * 1024
+            tightBuffer -> 10 * 1024 * 1024
+            else -> 20 * 1024 * 1024
+        }
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(8_000, 20_000, 1_500, 3_000)
-            .setTargetBufferBytes(if (isLowRam) 12 * 1024 * 1024 else 24 * 1024 * 1024)
+            .setBufferDurationsMs(minBufMs, maxBufMs, 1_200, 2_500)
+            .setTargetBufferBytes(targetBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
@@ -445,17 +457,21 @@ class VideoPlayerController(
         if (!active.isPlaying) return
         pollJob = uiScope.launch {
             while (true) {
+                val interval = gamingModeController?.config?.value?.uiPollIntervalMs ?: 400L
                 val pos = active.currentPosition.coerceAtLeast(0L)
                 val dur = active.duration.coerceAtLeast(_state.value.video?.durationMs ?: 0L)
-                _state.update { it.copy(positionMs = pos, durationMs = dur) }
-                pushCoordinatorSummary()
+                val cur = _state.value
+                if (cur.positionMs != pos || cur.durationMs != dur) {
+                    _state.update { it.copy(positionMs = pos, durationMs = dur) }
+                    pushCoordinatorSummary()
+                }
 
                 val now = System.currentTimeMillis()
                 if (now - lastPeriodicPersistMs >= 5_000L) {
                     lastPeriodicPersistMs = now
                     persistProgressSnapshot(forceCompleted = false)
                 }
-                delay(400L)
+                delay(interval)
             }
         }
     }

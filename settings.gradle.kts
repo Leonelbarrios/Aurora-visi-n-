@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Aurora Visión"
+rootProject.name = "Aurora Music Player"
 
 include(":app")

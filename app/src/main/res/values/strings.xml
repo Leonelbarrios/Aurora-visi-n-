@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Aurora Visión</string>
-    <string name="app_tagline">Música y Vídeo Local. Liquid Glass.</string>
+    <string name="app_name">Aurora Music Player</string>
+    <string name="app_tagline">Música y Vídeo Local · Liquid Glass</string>
     <string name="notification_channel_name">Reproducción Aurora</string>
     <string name="notification_channel_desc">Controles de reproducción musical en segundo plano</string>
     <string name="nav_home">Inicio</string>
@@ -16,7 +16,7 @@
     <string name="gaming_profile_balanced">Equilibrado</string>
     <string name="gaming_profile_extreme">Gaming Extremo</string>
     <string name="permission_audio_title">Acceso a tu multimedia local</string>
-    <string name="permission_audio_desc">Aurora Visión solo lee tus archivos locales de audio y vídeo sin conexión. Sin internet, sin rastreo.</string>
+    <string name="permission_audio_desc">Aurora Music Player solo lee tus archivos locales de audio y vídeo sin conexión. Sin internet, sin rastreo.</string>
     <string name="permission_grant">Conceder permiso</string>
     <string name="permission_select_folder">Añadir carpeta</string>
     <string name="notif_action_favorite">Favorita</string>

@@ -182,6 +182,20 @@
                 android:layout_marginTop="6dp"
                 android:max="40"
                 android:progress="40" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_open_full_personalization"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                app:glassIcon="@drawable/ic_control_center"
+                app:glassText="Abrir estudio de personalización"
+                app:glassVariant="primary" />
         </com.example.ui.glass.GlassCard>
 
         <!-- 2. REPRODUCCIÓN -->
@@ -272,6 +286,117 @@
                     android:gravity="center"
                     app:glassText="Off" />
             </LinearLayout>
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_timer_track_end"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                app:glassIcon="@drawable/ic_timer"
+                app:glassText="Detener al terminar la pista actual" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="VELOCIDAD DE MÚSICA"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_085"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="0.85x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_100"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.0x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_125"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.25x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_150"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.5x" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/AuroraBodyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Restaurar última pista al abrir"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:text="Prepara tu canción y posición guardada al iniciar."
+                        android:textColor="?attr/auroraColorTextSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_auto_resume_start"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Activar restauración de última pista al abrir" />
+            </LinearLayout>
         </com.example.ui.glass.GlassCard>
 
         <!-- 3. AUDIO Y AUDIO FOCUS -->
@@ -327,6 +452,50 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     app:glassText="Pausa manual sin reanudación automática" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/AuroraBodyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Saltar silencios de audio"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:text="Omite tramos silenciosos entre pistas y podcasts con ExoPlayer."
+                        android:textColor="?attr/auroraColorTextSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_skip_silence"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Saltar silencios de audio" />
             </LinearLayout>
         </com.example.ui.glass.GlassCard>
 
@@ -965,6 +1134,15 @@
                 app:glassIcon="@drawable/ic_delete"
                 app:glassText="Limpiar caché de carátulas"
                 app:glassVariant="secondary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_optimize_ram_now"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                app:glassIcon="@drawable/ic_bolt"
+                app:glassText="Compactar RAM y liberar búfer"
+                app:glassVariant="primary" />
         </com.example.ui.glass.GlassCard>
 
         <!-- 9. ALMACENAMIENTO -->
@@ -1062,7 +1240,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="Aurora Visión 1.0.0"
+                    android:text="Aurora Music Player 1.0.0"
                     android:textSize="16sp" />
             </LinearLayout>
 
@@ -1073,9 +1251,18 @@
                 android:layout_marginTop="8dp"
                 android:fontFamily="@font/plus_jakarta_sans"
                 android:lineSpacingExtra="4dp"
-                android:text="Aurora Visión 1.0.0 — Ultra Light Edition\n100% sin conexión · Sin permisos de red · Sin anuncios."
+                android:text="Aurora Music Player 1.0.0 — Ultra Light Edition\n100% sin conexión · Sin permisos de red · Sin anuncios."
                 android:textColor="?attr/auroraColorTextSecondary"
                 android:textSize="13sp" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_reset_defaults"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="14dp"
+                app:glassIcon="@drawable/ic_restart"
+                app:glassText="Restablecer ajustes de interfaz"
+                app:glassVariant="secondary" />
         </com.example.ui.glass.GlassCard>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

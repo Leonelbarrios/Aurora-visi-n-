@@ -79,6 +79,9 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var autoHideJob: Job? = null
     private var unlockPillJob: Job? = null
     private var feedbackJob: Job? = null
+    private var launchIntentJob: Job? = null
+    private var lastVideoHeaderKey: String? = null
+    private var lastPipParamsKey: String? = null
 
     private val subtitlePickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -115,7 +118,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         videoController = VideoPlayerController(
             context = this,
             videoRepository = app.videoRepository,
-            mediaCoordinator = app.mediaCoordinator
+            mediaCoordinator = app.mediaCoordinator,
+            gamingModeController = app.gamingModeController
         )
 
         setupSystemBarsAndInsets()
@@ -144,13 +148,16 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (!isInPictureInPictureModeSafely() && !isChangingConfigurations) {
             videoController.pause()
         }
-        binding.vpPlayerView.onPause()
+        if (!isInPictureInPictureModeSafely()) {
+            binding.vpPlayerView.onPause()
+        }
     }
 
     override fun onDestroy() {
         autoHideJob?.cancel()
         unlockPillJob?.cancel()
         feedbackJob?.cancel()
+        launchIntentJob?.cancel()
         unregisterPipReceiverIfNeeded()
         if (::binding.isInitialized) {
             binding.vpPlayerView.player = null
@@ -439,7 +446,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         val queueUris = launchIntent.getStringArrayListExtra(EXTRA_QUEUE_URIS).orEmpty()
         val startFromBeginning = launchIntent.getBooleanExtra(EXTRA_START_FROM_BEGINNING, false)
 
-        lifecycleScope.launch {
+        launchIntentJob?.cancel()
+        launchIntentJob = lifecycleScope.launch {
             val prefs = app.preferences.getSnapshot()
             seekSecondsSetting = prefs.videoSeekSeconds
             gesturesEnabledSetting = prefs.videoGesturesEnabled
@@ -518,38 +526,57 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     private fun renderUiState(state: VideoPlayerUiState) {
         val video = state.video
-        binding.vpTitle.text = video?.title ?: "Reproductor de vídeo"
+        val diag = state.diagnostics
+        val w = diag?.videoWidth?.takeIf { it > 0 } ?: video?.width ?: 0
+        val h = diag?.videoHeight?.takeIf { it > 0 } ?: video?.height ?: 0
+        val headerKey = "${video?.contentUri}|${video?.title}|$w|$h|${state.speed}|${state.subtitlesEnabled}|" +
+            "${diag?.externalSubtitleName}|${state.isPlaying}|${state.isBuffering}|${state.errorMessage}|" +
+            "${state.hasNext}|${state.aspectMode}|${state.subtitleTracks.size}|${state.audioTracks.size}|${video?.isFavorite}"
 
-        val metaParts = buildList {
-            val diag = state.diagnostics
-            val w = diag?.videoWidth?.takeIf { it > 0 } ?: video?.width ?: 0
-            val h = diag?.videoHeight?.takeIf { it > 0 } ?: video?.height ?: 0
-            if (w > 0 && h > 0) add("${h}p")
-            add(String.format(Locale.getDefault(), "%.2gx", state.speed))
-            if (!state.subtitlesEnabled) {
-                add("Subt. desact.")
-            } else if (!diag?.externalSubtitleName.isNullOrBlank()) {
-                add("Subt. ext.")
+        if (lastVideoHeaderKey != headerKey) {
+            lastVideoHeaderKey = headerKey
+            binding.vpTitle.text = video?.title ?: "Reproductor de vídeo"
+
+            val metaParts = buildList {
+                if (w > 0 && h > 0) add("${h}p")
+                add(String.format(Locale.getDefault(), "%.2gx", state.speed))
+                if (!state.subtitlesEnabled) {
+                    add("Subt. desact.")
+                } else if (!diag?.externalSubtitleName.isNullOrBlank()) {
+                    add("Subt. ext.")
+                }
             }
-        }
-        binding.vpSubtitleMeta.text = metaParts.joinToString(" · ")
+            binding.vpSubtitleMeta.text = metaParts.joinToString(" · ")
 
-        binding.btnVpPlayPause.setImageResource(
-            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-        )
-        binding.vpBufferingSpinner.visibility =
-            if (state.isBuffering && state.errorMessage == null) View.VISIBLE else View.GONE
+            binding.btnVpPlayPause.setImageResource(
+                if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+            )
+            binding.vpBufferingSpinner.visibility =
+                if (state.isBuffering && state.errorMessage == null) View.VISIBLE else View.GONE
 
-        if (state.errorMessage != null) {
-            binding.vpErrorCard.visibility = View.VISIBLE
-            binding.vpErrorText.text = state.errorMessage
-            binding.btnVpErrorNext.visibility = if (state.hasNext) View.VISIBLE else View.GONE
-        } else {
-            binding.vpErrorCard.visibility = View.GONE
+            if (state.errorMessage != null) {
+                binding.vpErrorCard.visibility = View.VISIBLE
+                binding.vpErrorText.text = state.errorMessage
+                binding.btnVpErrorNext.visibility = if (state.hasNext) View.VISIBLE else View.GONE
+            } else {
+                binding.vpErrorCard.visibility = View.GONE
+            }
+
+            binding.btnVpNext.isEnabled = state.hasNext
+            binding.chipVpSpeed.setLabel(String.format(Locale.getDefault(), "%.2gx", state.speed))
+            binding.chipVpAspect.setLabel(state.aspectMode.label)
+            binding.chipVpSubtitles.isSelected = state.subtitlesEnabled && state.subtitleTracks.isNotEmpty()
+            binding.chipVpAudio.isEnabled = state.audioTracks.isNotEmpty()
+            renderFavoriteButton(video?.isFavorite == true)
+
+            val pipKey = "${state.isPlaying}|${video?.contentUri}|$w|$h"
+            if (lastPipParamsKey != pipKey) {
+                lastPipParamsKey = pipKey
+                updatePipParamsIfSupported()
+            }
         }
 
         binding.btnVpPrev.isEnabled = state.hasPrevious || state.positionMs > 4_000L
-        binding.btnVpNext.isEnabled = state.hasNext
 
         if (!isScrubbingSeekbar) {
             binding.vpTimeCurrent.text = FormatUtils.formatDuration(state.positionMs)
@@ -561,14 +588,6 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
             binding.vpSeekbar.progress = progress
         }
-
-        binding.chipVpSpeed.setLabel(String.format(Locale.getDefault(), "%.2gx", state.speed))
-        binding.chipVpAspect.setLabel(state.aspectMode.label)
-        binding.chipVpSubtitles.isSelected = state.subtitlesEnabled && state.subtitleTracks.isNotEmpty()
-        binding.chipVpAudio.isEnabled = state.audioTracks.isNotEmpty()
-
-        renderFavoriteButton(video?.isFavorite == true)
-        updatePipParamsIfSupported()
     }
 
     private fun renderFavoriteButton(isFavorite: Boolean) {

@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.example.R
 import com.example.core.DeviceTierHelper
 import com.example.gaming.AuroraEngineMode
+import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.common.AuroraThemeColors
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -152,6 +153,12 @@ open class GlassCard @JvmOverloads constructor(
         else GlassVisualState.NORMAL
     }
 
+    private val basePadLeft = paddingLeft
+    private val basePadTop = paddingTop
+    private val basePadRight = paddingRight
+    private val basePadBottom = paddingBottom
+    private var lastAppliedPadTop = basePadTop
+
     private fun applyVisualState() {
         val bgRes = when {
             visualState == GlassVisualState.ERROR -> R.drawable.bg_glass_error
@@ -169,8 +176,35 @@ open class GlassCard @JvmOverloads constructor(
             glassCompact -> R.drawable.bg_glass_row_normal
             else -> R.drawable.bg_liquid_glass_card
         }
-        setBackgroundResource(bgRes)
+        val radiusDp = AuroraPersonalizationRuntime.cardCornerRadiusDp(compact = glassCompact)
+        val alphaScale = if (glassTier == AuroraGlassTier.PREMIUM) AuroraPersonalizationRuntime.glassSurfaceAlpha else null
+        val applySpecular = !glassCompact &&
+            glassTier != AuroraGlassTier.GAMING_EXTREME &&
+            visualState != GlassVisualState.ERROR &&
+            visualState != GlassVisualState.DISABLED &&
+            visualState != GlassVisualState.SELECTED
+        AuroraPersonalizationRuntime.applyGlassBackground(
+            view = this,
+            bgRes = bgRes,
+            radiusDp = radiusDp,
+            alphaScale = alphaScale,
+            applySpecularBorder = applySpecular,
+            specularHighlight = glassTier == AuroraGlassTier.PREMIUM
+        )
+        if (!glassCompact && basePadTop > 0 && paddingTop == lastAppliedPadTop) {
+            val s = AuroraPersonalizationRuntime.densityScale()
+            val newTop = (basePadTop * s).toInt().coerceAtLeast(GlassMotion.dp(context, 8))
+            val newBottom = (basePadBottom * s).toInt().coerceAtLeast(GlassMotion.dp(context, 8))
+            val newLeft = (basePadLeft * s).toInt().coerceAtLeast(GlassMotion.dp(context, 10))
+            val newRight = (basePadRight * s).toInt().coerceAtLeast(GlassMotion.dp(context, 10))
+            lastAppliedPadTop = newTop
+            setPadding(newLeft, newTop, newRight, newBottom)
+        }
         alpha = if (visualState == GlassVisualState.DISABLED) 0.55f else 1f
+    }
+
+    fun refreshPersonalization() {
+        applyVisualState()
     }
 }
 
@@ -318,9 +352,21 @@ open class GlassButton @JvmOverloads constructor(
             buttonStyle == Style.PRIMARY -> R.drawable.bg_glass_button_primary
             else -> R.drawable.bg_glass_button_secondary
         }
-        setBackgroundResource(bgRes)
+        AuroraPersonalizationRuntime.applyGlassBackground(
+            view = this,
+            bgRes = bgRes,
+            radiusDp = AuroraPersonalizationRuntime.buttonCornerRadiusDp(),
+            applySpecularBorder = buttonStyle == Style.SECONDARY &&
+                glassTier != AuroraGlassTier.GAMING_EXTREME &&
+                visualState == GlassVisualState.NORMAL,
+            specularHighlight = false
+        )
         applyForegroundColors()
         alpha = if (visualState == GlassVisualState.DISABLED) 0.5f else 1f
+    }
+
+    fun refreshPersonalization() {
+        applyVisualState()
     }
 }
 
@@ -380,7 +426,13 @@ open class GlassIconButton @JvmOverloads constructor(
             glassTier == AuroraGlassTier.GAMING_EXTREME -> R.drawable.bg_liquid_glass_solid
             else -> R.drawable.bg_circle_glass
         }
-        setBackgroundResource(bg)
+        AuroraPersonalizationRuntime.applyGlassBackground(
+            view = this,
+            bgRes = bg,
+            radiusDp = null,
+            applySpecularBorder = visualState == GlassVisualState.NORMAL && glassTier != AuroraGlassTier.GAMING_EXTREME,
+            specularHighlight = false
+        )
         val tintColor = when {
             visualState == GlassVisualState.ERROR -> ContextCompat.getColor(context, R.color.aurora_error_coral)
             visualState == GlassVisualState.DISABLED ->
@@ -390,6 +442,10 @@ open class GlassIconButton @JvmOverloads constructor(
         }
         setColorFilter(tintColor)
         alpha = if (visualState == GlassVisualState.DISABLED) 0.5f else 1f
+    }
+
+    fun refreshPersonalization() {
+        applyVisualState()
     }
 }
 
@@ -495,7 +551,15 @@ open class GlassChip @JvmOverloads constructor(
             glassTier == AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
             else -> R.drawable.bg_glass_button_secondary
         }
-        setBackgroundResource(bgRes)
+        AuroraPersonalizationRuntime.applyGlassBackground(
+            view = this,
+            bgRes = bgRes,
+            radiusDp = AuroraPersonalizationRuntime.chipCornerRadiusDp(),
+            applySpecularBorder = !selected &&
+                glassTier != AuroraGlassTier.GAMING_EXTREME &&
+                visualState == GlassVisualState.NORMAL,
+            specularHighlight = false
+        )
         val textColor = AuroraThemeColors.resolve(
             context,
             if (selected) R.attr.auroraColorTextPrimary else R.attr.auroraColorTextSecondary,
@@ -515,6 +579,10 @@ open class GlassChip @JvmOverloads constructor(
         )
         alpha = if (visualState == GlassVisualState.DISABLED) 0.5f else 1f
     }
+
+    fun refreshPersonalization() {
+        applyVisualState()
+    }
 }
 
 open class GlassTab @JvmOverloads constructor(
@@ -533,7 +601,8 @@ open class GlassSlider @JvmOverloads constructor(
 ) : AppCompatSeekBar(context, attrs, defStyleAttr) {
 
     init {
-        progressTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.aurora_electric_blue))
+        val accent = AuroraThemeColors.resolve(context, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
+        progressTintList = ColorStateList.valueOf(accent)
         progressBackgroundTintList = ColorStateList.valueOf(
             AuroraThemeColors.resolve(context, R.attr.auroraColorBorder, R.color.aurora_glass_border)
         )
@@ -561,10 +630,11 @@ open class GlassSwitch @JvmOverloads constructor(
 ) : MaterialSwitch(context, attrs) {
 
     init {
+        val accent = AuroraThemeColors.resolve(context, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
         trackTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(
-                ContextCompat.getColor(context, R.color.aurora_electric_blue),
+                accent,
                 AuroraThemeColors.resolve(context, R.attr.auroraColorCardElevated, R.color.aurora_graphite_elevated)
             )
         )
@@ -584,19 +654,29 @@ open class GlassNavigationBar @JvmOverloads constructor(
     var glassTier: AuroraGlassTier = AuroraGlassTier.PREMIUM
         set(value) {
             field = value
-            setBackgroundResource(
-                when (value) {
-                    AuroraGlassTier.PREMIUM -> R.drawable.bg_liquid_glass_nav
-                    AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
-                    AuroraGlassTier.GAMING_EXTREME -> R.drawable.bg_liquid_glass_solid
-                }
-            )
+            refreshPersonalization()
         }
 
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER
-        setBackgroundResource(R.drawable.bg_liquid_glass_nav)
+        refreshPersonalization()
+    }
+
+    fun refreshPersonalization() {
+        val bgRes = when (glassTier) {
+            AuroraGlassTier.PREMIUM -> R.drawable.bg_liquid_glass_nav
+            AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
+            AuroraGlassTier.GAMING_EXTREME -> R.drawable.bg_liquid_glass_solid
+        }
+        AuroraPersonalizationRuntime.applyGlassBackground(
+            view = this,
+            bgRes = bgRes,
+            radiusDp = AuroraPersonalizationRuntime.navCornerRadiusDp(),
+            alphaScale = if (glassTier == AuroraGlassTier.PREMIUM) AuroraPersonalizationRuntime.glassSurfaceAlpha else null,
+            applySpecularBorder = glassTier != AuroraGlassTier.GAMING_EXTREME,
+            specularHighlight = glassTier == AuroraGlassTier.PREMIUM
+        )
     }
 }
 
@@ -612,20 +692,30 @@ open class GlassMiniPlayer @JvmOverloads constructor(
     var glassTier: AuroraGlassTier = AuroraGlassTier.PREMIUM
         set(value) {
             field = value
-            setBackgroundResource(
-                when (value) {
-                    AuroraGlassTier.PREMIUM -> R.drawable.bg_liquid_glass_card
-                    AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
-                    AuroraGlassTier.GAMING_EXTREME -> R.drawable.bg_liquid_glass_solid
-                }
-            )
+            refreshPersonalization()
         }
 
     init {
         orientation = VERTICAL
         isClickable = true
         isFocusable = true
-        setBackgroundResource(R.drawable.bg_liquid_glass_card)
+        refreshPersonalization()
+    }
+
+    fun refreshPersonalization() {
+        val bgRes = when (glassTier) {
+            AuroraGlassTier.PREMIUM -> R.drawable.bg_liquid_glass_card
+            AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
+            AuroraGlassTier.GAMING_EXTREME -> R.drawable.bg_liquid_glass_solid
+        }
+        AuroraPersonalizationRuntime.applyGlassBackground(
+            view = this,
+            bgRes = bgRes,
+            radiusDp = AuroraPersonalizationRuntime.cardCornerRadiusDp(compact = false),
+            alphaScale = if (glassTier == AuroraGlassTier.PREMIUM) AuroraPersonalizationRuntime.glassSurfaceAlpha else null,
+            applySpecularBorder = glassTier != AuroraGlassTier.GAMING_EXTREME,
+            specularHighlight = glassTier == AuroraGlassTier.PREMIUM
+        )
     }
 }
 
