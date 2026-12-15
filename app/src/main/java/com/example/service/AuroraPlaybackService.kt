@@ -8,7 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -62,6 +66,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -102,6 +107,7 @@ class AuroraPlaybackService : MediaSessionService() {
     private var periodicPersistJob: Job? = null
     private var latestFavoriteUris: Set<String> = emptySet()
     private var cachedFallbackArtwork: Bitmap? = null
+    private var cachedFallbackAccent: AuroraAccentStyle? = null
     private var currentAccentStyle: AuroraAccentStyle = AuroraAccentStyle.CYAN
 
     private fun shouldRespondToFocusLoss(player: Player): Boolean {
@@ -398,9 +404,10 @@ class AuroraPlaybackService : MediaSessionService() {
         // Keep notification action icons reactive to favorites, accent & gaming mode changes
         serviceScope.launch {
             app.musicRepository.favoriteUris
+                .drop(1)
                 .collect { favs ->
                     latestFavoriteUris = favs
-                    refreshNotificationActions(app)
+                    refreshNotificationActions(app, forceNotificationRebuild = true)
                 }
         }
         serviceScope.launch {
@@ -410,7 +417,10 @@ class AuroraPlaybackService : MediaSessionService() {
                 .drop(1)
                 .collect { accent ->
                     currentAccentStyle = accent
-                    refreshNotificationActions(app)
+                    cachedFallbackArtwork?.takeIf { !it.isRecycled }?.recycle()
+                    cachedFallbackArtwork = null
+                    cachedFallbackAccent = null
+                    refreshNotificationActions(app, forceNotificationRebuild = true)
                 }
         }
         serviceScope.launch {
@@ -426,8 +436,9 @@ class AuroraPlaybackService : MediaSessionService() {
                         app.artworkCache.clearAll()
                         cachedFallbackArtwork?.takeIf { !it.isRecycled }?.recycle()
                         cachedFallbackArtwork = null
+                        cachedFallbackAccent = null
                     }
-                    refreshNotificationActions(app)
+                    refreshNotificationActions(app, forceNotificationRebuild = true)
                 }
         }
     }
@@ -524,8 +535,16 @@ class AuroraPlaybackService : MediaSessionService() {
         return listOf(favButton, gamingButton, stopButton)
     }
 
-    private fun refreshNotificationActions(app: AuroraApplication) {
-        mediaSession?.setCustomLayout(buildCustomLayout(app))
+    private fun refreshNotificationActions(
+        app: AuroraApplication,
+        forceNotificationRebuild: Boolean = false
+    ) {
+        val session = mediaSession ?: return
+        session.setCustomLayout(buildCustomLayout(app))
+        if (forceNotificationRebuild && session.player.mediaItemCount > 0) {
+            val ongoing = session.player.playWhenReady || session.player.isPlaying
+            runCatching { onUpdateNotification(session, ongoing) }
+        }
     }
 
     private fun isOwnAppController(controller: MediaSession.ControllerInfo): Boolean {
@@ -660,6 +679,11 @@ class AuroraPlaybackService : MediaSessionService() {
                     snapshot.lastTrackTitle?.let { metaBuilder.setTitle(it) }
                     snapshot.lastTrackArtist?.let { metaBuilder.setArtist(it) }
                     snapshot.lastTrackAlbum?.let { metaBuilder.setAlbumTitle(it) }
+                    app.musicRepository.tracks.firstOrNull()
+                        ?.firstOrNull { it.contentUri == uri }
+                        ?.durationMs
+                        ?.takeIf { it > 0L }
+                        ?.let { metaBuilder.setDurationMs(it) }
                     val artUriStr = snapshot.lastTrackArtworkUri ?: uri
                     runCatching { Uri.parse(artUriStr) }.getOrNull()?.let { metaBuilder.setArtworkUri(it) }
 
@@ -846,30 +870,56 @@ class AuroraPlaybackService : MediaSessionService() {
     }
 
     private fun getOrDecodeFallbackNotificationArtwork(): Bitmap? {
-        cachedFallbackArtwork?.takeIf { !it.isRecycled }?.let { return it }
-        val opts = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.RGB_565
-            inSampleSize = 2
+        val activeAccent = currentAccentStyle
+        cachedFallbackArtwork?.takeIf { !it.isRecycled && cachedFallbackAccent == activeAccent }?.let {
+            return it
         }
-        val decoded = runCatching {
-            BitmapFactory.decodeResource(resources, R.drawable.ic_aurora_launcher_art, opts)
-        }.getOrNull() ?: return null
-        val target = 192
-        val maxDim = maxOf(decoded.width, decoded.height)
-        val result = if (maxDim > target) {
-            val scale = target.toFloat() / maxDim.toFloat()
-            val sw = (decoded.width * scale).toInt().coerceAtLeast(1)
-            val sh = (decoded.height * scale).toInt().coerceAtLeast(1)
-            runCatching {
-                Bitmap.createScaledBitmap(decoded, sw, sh, true).also { scaled ->
-                    if (scaled !== decoded) decoded.recycle()
+        cachedFallbackArtwork?.takeIf { !it.isRecycled }?.recycle()
+        cachedFallbackArtwork = null
+
+        val size = 192
+        val (topTint, bottomTint, ringTint) = when (activeAccent) {
+            AuroraAccentStyle.CYAN -> Triple(Color.rgb(16, 46, 74), Color.rgb(9, 14, 24), Color.rgb(56, 189, 248))
+            AuroraAccentStyle.EMERALD -> Triple(Color.rgb(13, 46, 38), Color.rgb(8, 15, 20), Color.rgb(16, 185, 129))
+            AuroraAccentStyle.VIOLET -> Triple(Color.rgb(34, 24, 68), Color.rgb(10, 12, 24), Color.rgb(167, 139, 250))
+            AuroraAccentStyle.CORAL -> Triple(Color.rgb(54, 18, 34), Color.rgb(12, 11, 20), Color.rgb(251, 113, 133))
+            AuroraAccentStyle.GOLD -> Triple(Color.rgb(52, 36, 14), Color.rgb(12, 13, 20), Color.rgb(251, 191, 36))
+        }
+
+        val bitmap = runCatching {
+            Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565).also { bmp ->
+                val canvas = Canvas(bmp)
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, size.toFloat(), size.toFloat(),
+                        topTint,
+                        bottomTint,
+                        Shader.TileMode.CLAMP
+                    )
                 }
-            }.getOrElse { decoded }
-        } else {
-            decoded
-        }
-        cachedFallbackArtwork = result
-        return result
+                canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
+
+                val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3f
+                    color = Color.argb(96, Color.red(ringTint), Color.green(ringTint), Color.blue(ringTint))
+                }
+                canvas.drawCircle(size / 2f, size / 2f, size * 0.34f, haloPaint)
+
+                ContextCompat.getDrawable(this, R.drawable.ic_music_note)?.mutate()?.let { noteDrawable ->
+                    val glyphHalf = (size * 0.21f).toInt()
+                    val cx = size / 2
+                    val cy = size / 2
+                    noteDrawable.setTint(ringTint)
+                    noteDrawable.setBounds(cx - glyphHalf, cy - glyphHalf, cx + glyphHalf, cy + glyphHalf)
+                    noteDrawable.draw(canvas)
+                }
+            }
+        }.getOrNull() ?: return null
+
+        cachedFallbackArtwork = bitmap
+        cachedFallbackAccent = activeAccent
+        return bitmap
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -899,6 +949,7 @@ class AuroraPlaybackService : MediaSessionService() {
         mediaSession = null
         cachedFallbackArtwork?.takeIf { !it.isRecycled }?.recycle()
         cachedFallbackArtwork = null
+        cachedFallbackAccent = null
         serviceScope.cancel()
         super.onDestroy()
     }

@@ -66,6 +66,10 @@ class FrequencyCurveView @JvmOverloads constructor(
         enabled: Boolean
     ) {
         levelsMb = if (bandLevelsMb.isEmpty()) listOf(0, 0, 0, 0, 0) else bandLevelsMb
+        if (levelsMb.size > pointsX.size) {
+            pointsX = FloatArray(levelsMb.size)
+            pointsY = FloatArray(levelsMb.size)
+        }
         minMb = minLevelMb
         maxMb = maxLevelMb.coerceAtLeast(minLevelMb + 1)
         isDspActive = enabled
@@ -106,11 +110,8 @@ class FrequencyCurveView @JvmOverloads constructor(
         canvas.drawLine(padH, centerY, w - padH, centerY, zeroLinePaint)
         canvas.drawLine(padH, h - padV, w - padH, h - padV, gridPaint)
 
-        val count = levelsMb.size
-        if (count > pointsX.size) {
-            pointsX = FloatArray(count)
-            pointsY = FloatArray(count)
-        }
+        val count = levelsMb.size.coerceAtMost(pointsX.size)
+        if (count <= 0) return
         val stepX = if (count > 1) drawW / (count - 1) else drawW
         val span = (maxMb - minMb).toFloat().coerceAtLeast(1f)
 

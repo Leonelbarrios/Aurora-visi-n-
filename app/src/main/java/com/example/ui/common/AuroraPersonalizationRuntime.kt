@@ -29,8 +29,17 @@ object AuroraPersonalizationRuntime {
     @Volatile var artworkStyle: NowPlayingArtworkStyle = NowPlayingArtworkStyle.ROUNDED_CARD
     @Volatile var splashStyle: AuroraSplashStyle = AuroraSplashStyle.COSMIC_AURORA
     @Volatile var specularBordersEnabled: Boolean = true
+    @Volatile var personalizationVersion: Int = 0
 
     fun syncFromPrefs(prefs: AuroraPrefsSnapshot) {
+        val changed = accentStyle != prefs.accentStyle ||
+            backdropStyle != prefs.backdropStyle ||
+            glassSurfaceAlpha != prefs.glassSurfaceAlpha ||
+            cornerStyle != prefs.cornerStyle ||
+            uiDensity != prefs.uiDensity ||
+            artworkStyle != prefs.artworkStyle ||
+            splashStyle != prefs.splashStyle ||
+            specularBordersEnabled != prefs.specularBordersEnabled
         accentStyle = prefs.accentStyle
         backdropStyle = prefs.backdropStyle
         glassSurfaceAlpha = prefs.glassSurfaceAlpha
@@ -39,6 +48,9 @@ object AuroraPersonalizationRuntime {
         artworkStyle = prefs.artworkStyle
         splashStyle = prefs.splashStyle
         specularBordersEnabled = prefs.specularBordersEnabled
+        if (changed) {
+            personalizationVersion++
+        }
     }
 
     fun densityScale(): Float = when (uiDensity) {

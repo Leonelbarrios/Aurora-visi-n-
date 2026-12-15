@@ -641,6 +641,28 @@ class VideoPlayerActivity : AppCompatActivity() {
                         binding.btnVpUnlockOverlay.glassTier = tier
                     }
                 }
+                launch {
+                    app.preferences.prefsFlow.collect { prefs ->
+                        com.example.ui.common.AuroraPersonalizationRuntime.syncFromPrefs(prefs)
+                        binding.btnVpBack.refreshPersonalization()
+                        binding.btnVpFavorite.refreshPersonalization()
+                        binding.btnVpPip.refreshPersonalization()
+                        binding.btnVpMore.refreshPersonalization()
+                        binding.btnVpPrev.refreshPersonalization()
+                        binding.btnVpRewind.refreshPersonalization()
+                        binding.btnVpForward.refreshPersonalization()
+                        binding.btnVpNext.refreshPersonalization()
+                        binding.chipVpSpeed.refreshPersonalization()
+                        binding.chipVpAspect.refreshPersonalization()
+                        binding.chipVpRotate.refreshPersonalization()
+                        binding.chipVpSubtitles.refreshPersonalization()
+                        binding.chipVpAudio.refreshPersonalization()
+                        binding.chipVpLock.refreshPersonalization()
+                        binding.vpGestureFeedbackCard.refreshPersonalization()
+                        binding.vpErrorCard.refreshPersonalization()
+                        binding.btnVpUnlockOverlay.refreshPersonalization()
+                    }
+                }
             }
         }
     }

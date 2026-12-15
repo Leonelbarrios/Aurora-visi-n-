@@ -214,6 +214,19 @@ class SearchFragment : Fragment() {
                     }
                 }
                 launch {
+                    viewModel.prefs.collect {
+                        binding.searchGlassCard.refreshPersonalization()
+                        binding.searchEmptyCard.refreshPersonalization()
+                        binding.btnSearchEmptyAction.refreshPersonalization()
+                        binding.chipSearchAll.refreshPersonalization()
+                        binding.chipSearchTracks.refreshPersonalization()
+                        binding.chipSearchVideos.refreshPersonalization()
+                        binding.chipSearchAlbums.refreshPersonalization()
+                        binding.chipSearchArtists.refreshPersonalization()
+                        binding.chipSearchPlaylists.refreshPersonalization()
+                    }
+                }
+                launch {
                     viewModel.bottomChromeInsetPx.collect { insetPx ->
                         val minPad = ArtworkBinder.dp(requireContext(), 96)
                         binding.rvSearchResults.setPadding(

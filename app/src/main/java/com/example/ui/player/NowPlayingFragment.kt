@@ -297,6 +297,7 @@ class NowPlayingFragment : Fragment() {
                             }
                         )
                         binding.btnNpClose.glassTier = tier
+                        binding.btnNpMore.glassTier = tier
                         binding.btnNpControlCenter.glassTier = tier
                         binding.btnNpEq.glassTier = tier
                         binding.btnNpTimer.glassTier = tier
@@ -336,6 +337,13 @@ class NowPlayingFragment : Fragment() {
                             isPlaying = viewModel.playbackState.value.isPlaying,
                             animationsEnabled = viewModel.engineSpec.value.animationsEnabled
                         )
+                        binding.btnNpClose.refreshPersonalization()
+                        binding.btnNpMore.refreshPersonalization()
+                        binding.btnNpControlCenter.refreshPersonalization()
+                        binding.btnNpEq.refreshPersonalization()
+                        binding.btnNpFavorite.refreshPersonalization()
+                        binding.btnNpPrev.refreshPersonalization()
+                        binding.btnNpNext.refreshPersonalization()
                         binding.npVolumeCard.refreshPersonalization()
                         binding.btnNpTimer.refreshPersonalization()
                         binding.btnNpQueue.refreshPersonalization()

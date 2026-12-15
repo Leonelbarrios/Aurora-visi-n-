@@ -539,6 +539,30 @@ class VideosFragment : Fragment() {
                         binding.videosEmptyCard.glassTier = tier
                         binding.btnVideosGrantPermission.glassTier = tier
                         binding.btnVideosPickFolder.glassTier = tier
+                        binding.tabVideoAll.glassTier = tier
+                        binding.tabVideoFolders.glassTier = tier
+                        binding.tabVideoRecent.glassTier = tier
+                        binding.tabVideoFavorites.glassTier = tier
+                        binding.tabVideoContinue.glassTier = tier
+                    }
+                }
+                launch {
+                    viewModel.prefs.collect {
+                        binding.btnVideosBack.refreshPersonalization()
+                        binding.btnVideosSearch.refreshPersonalization()
+                        binding.btnVideosSort.refreshPersonalization()
+                        binding.btnVideosViewMode.refreshPersonalization()
+                        binding.btnVideosMore.refreshPersonalization()
+                        binding.btnVideosDrillPlay.refreshPersonalization()
+                        binding.videosSearchCard.refreshPersonalization()
+                        binding.videosEmptyCard.refreshPersonalization()
+                        binding.btnVideosGrantPermission.refreshPersonalization()
+                        binding.btnVideosPickFolder.refreshPersonalization()
+                        binding.tabVideoAll.refreshPersonalization()
+                        binding.tabVideoFolders.refreshPersonalization()
+                        binding.tabVideoRecent.refreshPersonalization()
+                        binding.tabVideoFavorites.refreshPersonalization()
+                        binding.tabVideoContinue.refreshPersonalization()
                     }
                 }
                 launch {

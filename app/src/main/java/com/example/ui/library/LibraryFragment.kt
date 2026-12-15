@@ -587,6 +587,7 @@ class LibraryFragment : Fragment() {
                         groupAdapter.allowArtwork = spec.artworkAllowed
                         groupAdapter.glassTier = tier
 
+                        binding.btnLibraryBack.glassTier = tier
                         binding.btnLibrarySearch.glassTier = tier
                         binding.btnLibrarySort.glassTier = tier
                         binding.btnLibraryMore.glassTier = tier
@@ -596,10 +597,17 @@ class LibraryFragment : Fragment() {
                         binding.libraryBatchBar.glassTier = tier
                         binding.btnLibraryPlayAll.glassTier = tier
                         binding.btnLibraryShuffleAll.glassTier = tier
+                        binding.tabAll.glassTier = tier
+                        binding.tabSongs.glassTier = tier
+                        binding.tabAlbums.glassTier = tier
+                        binding.tabArtists.glassTier = tier
+                        binding.tabFolders.glassTier = tier
+                        binding.tabFavorites.glassTier = tier
                     }
                 }
                 launch {
                     viewModel.prefs.collect {
+                        binding.btnLibraryBack.refreshPersonalization()
                         binding.btnLibrarySearch.refreshPersonalization()
                         binding.btnLibrarySort.refreshPersonalization()
                         binding.btnLibraryMore.refreshPersonalization()
@@ -609,6 +617,12 @@ class LibraryFragment : Fragment() {
                         binding.libraryBatchBar.refreshPersonalization()
                         binding.btnLibraryPlayAll.refreshPersonalization()
                         binding.btnLibraryShuffleAll.refreshPersonalization()
+                        binding.tabAll.refreshPersonalization()
+                        binding.tabSongs.refreshPersonalization()
+                        binding.tabAlbums.refreshPersonalization()
+                        binding.tabArtists.refreshPersonalization()
+                        binding.tabFolders.refreshPersonalization()
+                        binding.tabFavorites.refreshPersonalization()
                     }
                 }
                 launch {

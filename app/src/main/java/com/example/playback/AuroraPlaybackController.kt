@@ -4,11 +4,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -362,6 +364,7 @@ class AuroraPlaybackController(
         restartPositionPollerIfNeeded()
     }
 
+    @OptIn(UnstableApi::class)
     private fun trackFromMediaItem(item: MediaItem): Track {
         val meta = item.mediaMetadata
         return Track(
@@ -371,7 +374,7 @@ class AuroraPlaybackController(
             artist = meta.artist?.toString() ?: "Artista desconocido",
             album = meta.albumTitle?.toString() ?: "Álbum desconocido",
             albumId = 0L,
-            durationMs = 0L,
+            durationMs = (meta.durationMs ?: 0L).coerceAtLeast(0L),
             folderPath = "",
             folderName = "",
             genre = "",
@@ -795,18 +798,21 @@ class AuroraPlaybackController(
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun Track.toMediaItem(): MediaItem {
         val effectiveArt = artworkUri ?: contentUri
-        val metadata = MediaMetadata.Builder()
+        val metaBuilder = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
             .setArtworkUri(Uri.parse(effectiveArt))
-            .build()
+        if (durationMs > 0L) {
+            metaBuilder.setDurationMs(durationMs)
+        }
         return MediaItem.Builder()
             .setMediaId(contentUri)
             .setUri(contentUri)
-            .setMediaMetadata(metadata)
+            .setMediaMetadata(metaBuilder.build())
             .build()
     }
 }

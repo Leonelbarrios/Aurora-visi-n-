@@ -159,9 +159,20 @@ class PlaylistsFragment : Fragment() {
                         musicAdapter.allowArtwork = spec.artworkAllowed
                         videoAdapter.glassTier = tier
                         videoAdapter.allowArtwork = spec.artworkAllowed
+                        binding.tabCollectionsMusic.glassTier = tier
+                        binding.tabCollectionsVideo.glassTier = tier
                         binding.btnCreatePlaylist.glassTier = tier
                         binding.playlistsEmptyCard.glassTier = tier
                         binding.btnCreateFirstPlaylist.glassTier = tier
+                    }
+                }
+                launch {
+                    viewModel.prefs.collect {
+                        binding.tabCollectionsMusic.refreshPersonalization()
+                        binding.tabCollectionsVideo.refreshPersonalization()
+                        binding.btnCreatePlaylist.refreshPersonalization()
+                        binding.playlistsEmptyCard.refreshPersonalization()
+                        binding.btnCreateFirstPlaylist.refreshPersonalization()
                     }
                 }
                 launch {

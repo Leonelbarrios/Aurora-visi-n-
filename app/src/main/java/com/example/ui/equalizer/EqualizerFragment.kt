@@ -141,6 +141,8 @@ class EqualizerFragment : Fragment() {
                             viewModel.engineSpec.value.mode,
                             prefs.backdropStyle
                         )
+                        binding.btnEqBack.refreshPersonalization()
+                        binding.btnEqReset.refreshPersonalization()
                         binding.eqStatusBanner.refreshPersonalization()
                         binding.eqEffectsCard.refreshPersonalization()
                         bandHolders.forEach { it.root.refreshPersonalization() }

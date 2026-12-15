@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Binder
 import android.os.Build
@@ -26,15 +28,21 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.test.core.app.ApplicationProvider
 import com.example.domain.model.AuroraAccentStyle
+import com.example.domain.model.AuroraCornerStyle
 import com.example.domain.model.GamingProfile
 import com.example.gaming.AuroraEngineMode
 import com.example.service.AuroraPlaybackService
+import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.control.AuroraControlCenterSheet
+import com.example.ui.equalizer.FrequencyCurveView
+import com.example.ui.glass.AuroraGlassTab
+import com.example.ui.glass.GlassCard
 import com.example.ui.settings.SettingsCategoryFragment
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -283,7 +291,28 @@ class Phase5BrandAndNotificationTest {
         assertEquals("Boreal Synth", notif.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
         assertEquals("AURORA · Liquid Glass", notif.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
         assertTrue(notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))
-        assertNotNull("Premium notification should attach AURORA fallback artwork", notif.getLargeIcon())
+        assertNotNull("Premium notification should attach AURORA musical fallback artwork", notif.getLargeIcon())
+
+        // Verify fallback artwork uses dedicated 192x192 RGB_565 musical emblem (not launcher icon)
+        val fallbackMethod = AuroraPlaybackService::class.java.getDeclaredMethod("getOrDecodeFallbackNotificationArtwork").apply {
+            isAccessible = true
+        }
+        val fallbackBmp = fallbackMethod.invoke(service) as? Bitmap
+        assertNotNull(fallbackBmp)
+        assertEquals(192, fallbackBmp!!.width)
+        assertEquals(192, fallbackBmp.height)
+        assertEquals(Bitmap.Config.RGB_565, fallbackBmp.config)
+        val launcherArtRaw = BitmapFactory.decodeResource(app.resources, R.drawable.ic_aurora_launcher_art)
+        if (launcherArtRaw != null) {
+            val scaledLauncher = Bitmap.createScaledBitmap(launcherArtRaw, 192, 192, true)
+            assertNotEquals(
+                "Notification fallback must not reuse launcher icon",
+                scaledLauncher.getPixel(96, 96),
+                fallbackBmp.getPixel(96, 96)
+            )
+            scaledLauncher.recycle()
+            launcherArtRaw.recycle()
+        }
 
         val actions = notif.actions
         assertNotNull(actions)
@@ -293,8 +322,20 @@ class Phase5BrandAndNotificationTest {
         assertNotNull(compactIndices)
         assertTrue("Expected compact Prev/Play-Pause/Next indices", compactIndices!!.size >= 2)
 
-        // 2. Gaming Extreme mode strips heavy artwork bitmap & updates header badge
+        // 2. Gaming Balanced mode updates badge live via MediaNotification.Provider
+        app.gamingEngine.syncFromProfile(GamingProfile.BALANCED)
+        ShadowLooper.idleMainLooper()
+        val balancedNotif = provider.createNotification(
+            session,
+            customLayout,
+            testActionFactory
+        ) { }.notification
+        assertEquals("AURORA · Equilibrado", balancedNotif.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        assertNotNull("Balanced mode preserves lightweight fallback cover", balancedNotif.getLargeIcon())
+
+        // 3. Gaming Extreme mode strips heavy artwork bitmap & updates header badge
         app.gamingEngine.syncFromProfile(GamingProfile.EXTREME)
+        ShadowLooper.idleMainLooper()
         assertEquals(AuroraEngineMode.GAMING_EXTREME, app.gamingEngine.engineSpec.value.mode)
         val extremeNotif = provider.createNotification(
             session,
@@ -306,5 +347,42 @@ class Phase5BrandAndNotificationTest {
 
         serviceController.destroy()
         ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun `media button receiver registered personalization propagates and curve view draws safely`() {
+        val receivers = app.packageManager.queryBroadcastReceivers(
+            Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(app.packageName),
+            0
+        )
+        assertTrue(
+            "MediaButtonReceiver should handle MEDIA_BUTTON intents for Bluetooth/headset controls",
+            receivers.any { it.activityInfo.name == "androidx.media3.session.MediaButtonReceiver" }
+        )
+
+        val beforeVer = AuroraPersonalizationRuntime.personalizationVersion
+        val baseline = runBlocking { app.preferences.getSnapshot() }
+        AuroraPersonalizationRuntime.syncFromPrefs(baseline.copy(cornerStyle = AuroraCornerStyle.PILL))
+        assertTrue(AuroraPersonalizationRuntime.personalizationVersion > beforeVer)
+
+        val card = GlassCard(app)
+        val tab = AuroraGlassTab(app)
+        AuroraPersonalizationRuntime.syncFromPrefs(baseline.copy(cornerStyle = AuroraCornerStyle.COMPACT))
+        card.refreshPersonalization()
+        tab.refreshPersonalization()
+        assertNotNull(card.background)
+        assertNotNull(tab.background)
+
+        val curveView = FrequencyCurveView(app)
+        curveView.updateCurve(
+            bandLevelsMb = List(10) { (it - 5) * 150 },
+            minLevelMb = -1500,
+            maxLevelMb = 1500,
+            enabled = true
+        )
+        curveView.layout(0, 0, 320, 140)
+        val canvasBitmap = Bitmap.createBitmap(320, 140, Bitmap.Config.ARGB_8888)
+        curveView.draw(Canvas(canvasBitmap))
+        canvasBitmap.recycle()
     }
 }

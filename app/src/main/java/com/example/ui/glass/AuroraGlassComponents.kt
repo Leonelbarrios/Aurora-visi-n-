@@ -158,8 +158,17 @@ open class GlassCard @JvmOverloads constructor(
     private val basePadRight = paddingRight
     private val basePadBottom = paddingBottom
     private var lastAppliedPadTop = basePadTop
+    private var appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (appliedPersonalizationVersion != AuroraPersonalizationRuntime.personalizationVersion) {
+            applyVisualState()
+        }
+    }
 
     private fun applyVisualState() {
+        appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
         val bgRes = when {
             visualState == GlassVisualState.ERROR -> R.drawable.bg_glass_error
             visualState == GlassVisualState.DISABLED -> R.drawable.bg_glass_disabled
@@ -337,7 +346,17 @@ open class GlassButton @JvmOverloads constructor(
         progressView.indeterminateTintList = ColorStateList.valueOf(fgColor)
     }
 
+    private var appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (appliedPersonalizationVersion != AuroraPersonalizationRuntime.personalizationVersion) {
+            applyVisualState()
+        }
+    }
+
     private fun applyVisualState() {
+        appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
         val loading = visualState == GlassVisualState.LOADING
         progressView.visibility = if (loading) View.VISIBLE else View.GONE
         if (loading) iconView.visibility = View.GONE
@@ -418,7 +437,17 @@ open class GlassIconButton @JvmOverloads constructor(
         }
     }
 
+    private var appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (appliedPersonalizationVersion != AuroraPersonalizationRuntime.personalizationVersion) {
+            applyVisualState()
+        }
+    }
+
     private fun applyVisualState() {
+        appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
         val bg = when {
             visualState == GlassVisualState.ERROR -> R.drawable.bg_glass_error
             visualState == GlassVisualState.DISABLED -> R.drawable.bg_glass_disabled
@@ -541,7 +570,17 @@ open class GlassChip @JvmOverloads constructor(
         }
     }
 
+    private var appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (appliedPersonalizationVersion != AuroraPersonalizationRuntime.personalizationVersion) {
+            applyVisualState()
+        }
+    }
+
     private fun applyVisualState() {
+        appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
         val selected = visualState == GlassVisualState.SELECTED
         val bgRes = when {
             visualState == GlassVisualState.ERROR -> R.drawable.bg_glass_error
@@ -663,7 +702,17 @@ open class GlassNavigationBar @JvmOverloads constructor(
         refreshPersonalization()
     }
 
+    private var appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (appliedPersonalizationVersion != AuroraPersonalizationRuntime.personalizationVersion) {
+            refreshPersonalization()
+        }
+    }
+
     fun refreshPersonalization() {
+        appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
         val bgRes = when (glassTier) {
             AuroraGlassTier.PREMIUM -> R.drawable.bg_liquid_glass_nav
             AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
@@ -702,7 +751,17 @@ open class GlassMiniPlayer @JvmOverloads constructor(
         refreshPersonalization()
     }
 
+    private var appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (appliedPersonalizationVersion != AuroraPersonalizationRuntime.personalizationVersion) {
+            refreshPersonalization()
+        }
+    }
+
     fun refreshPersonalization() {
+        appliedPersonalizationVersion = AuroraPersonalizationRuntime.personalizationVersion
         val bgRes = when (glassTier) {
             AuroraGlassTier.PREMIUM -> R.drawable.bg_liquid_glass_card
             AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
