@@ -389,7 +389,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Animated Cosmic Aurora Borealis & Liquid Glass Launch Screen (Aurora Music Player) -->
+    <!-- Animated Cosmic Aurora Borealis & Liquid Glass Launch Screen (AURORA) -->
     <FrameLayout
         android:id="@+id/splash_overlay"
         android:layout_width="0dp"
@@ -441,7 +441,7 @@
                     android:layout_gravity="center"
                     android:contentDescription="@string/app_name"
                     android:scaleType="centerCrop"
-                    android:src="@drawable/ic_aurora_music_logo_1797002724581"
+                    android:src="@drawable/ic_aurora_launcher_art"
                     app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkLarge" />
             </FrameLayout>
 
@@ -452,9 +452,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
                 android:gravity="center"
-                android:letterSpacing="0.11"
-                android:text="AURORA MUSIC PLAYER"
-                android:textSize="22sp" />
+                android:letterSpacing="0.14"
+                android:text="AURORA"
+                android:textSize="24sp" />
 
             <TextView
                 android:id="@+id/splash_subtitle"

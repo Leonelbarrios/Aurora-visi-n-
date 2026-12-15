@@ -15,7 +15,7 @@ import com.example.gaming.AuroraEngineMode
 import com.example.ui.common.AuroraThemeColors
 
 /**
- * Animated Cosmic Aurora Borealis & Liquid Glass launch choreography for Aurora Music Player.
+ * Animated Cosmic Aurora Borealis & Liquid Glass launch choreography for AURORA.
  * Adapts cleanly to AuroraEngineMode, AuroraSplashStyle, and Galaxy A10 low-RAM constraints.
  */
 class AuroraSplashController {

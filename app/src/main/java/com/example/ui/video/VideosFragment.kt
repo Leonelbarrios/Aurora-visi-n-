@@ -34,6 +34,8 @@ import com.example.ui.common.AuroraHostNavigator
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.glass.GlassDialog
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class VideosFragment : Fragment() {
@@ -550,19 +552,31 @@ class VideosFragment : Fragment() {
                         )
                     }
                 }
-                launch { viewModel.videoFilterTab.collect { renderCurrentView(navigator) } }
-                launch { viewModel.videoSortOrder.collect { renderCurrentView(navigator) } }
-                launch { viewModel.videoQuery.collect { renderCurrentView(navigator) } }
-                launch { viewModel.videoGridMode.collect { renderCurrentView(navigator) } }
-                launch { viewModel.filteredVideos.collect { renderCurrentView(navigator) } }
                 launch {
-                    viewModel.videoFolders.collect {
-                        if (viewModel.videoFilterTab.value == VideoFilterTab.FOLDERS || drillFolderPath != null) {
+                    combine(
+                        combine(
+                            viewModel.videoFilterTab,
+                            viewModel.videoSortOrder,
+                            viewModel.videoQuery,
+                            viewModel.videoGridMode
+                        ) { tab, sort, query, isGrid ->
+                            listOf(tab, sort, query, isGrid)
+                        },
+                        combine(
+                            viewModel.filteredVideos,
+                            viewModel.videoFolders,
+                            viewModel.hasVideoPermission
+                        ) { filtered, folders, hasPerm ->
+                            Triple(filtered, folders, hasPerm)
+                        }
+                    ) { uiTuple, dataTuple ->
+                        uiTuple to dataTuple
+                    }
+                        .distinctUntilChanged()
+                        .collect {
                             renderCurrentView(navigator)
                         }
-                    }
                 }
-                launch { viewModel.hasVideoPermission.collect { renderCurrentView(navigator) } }
             }
         }
     }

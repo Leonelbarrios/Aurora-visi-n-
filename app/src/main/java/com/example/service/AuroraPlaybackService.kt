@@ -1,5 +1,6 @@
 package com.example.service
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -7,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -14,6 +16,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -30,6 +34,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -38,12 +43,14 @@ import androidx.media3.session.SessionResult
 import com.example.AuroraApplication
 import com.example.MainActivity
 import com.example.R
+import com.example.domain.model.AuroraAccentStyle
 import com.example.domain.model.AuroraRepeatMode
 import com.example.domain.model.GamingProfile
 import com.example.domain.model.InterruptionPolicy
 import com.example.gaming.AuroraEngineMode
 import com.example.playback.StereoBalanceAudioProcessor
 import com.example.preferences.AuroraPrefsSnapshot
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -94,6 +101,8 @@ class AuroraPlaybackService : MediaSessionService() {
     private var delayedStopJob: Job? = null
     private var periodicPersistJob: Job? = null
     private var latestFavoriteUris: Set<String> = emptySet()
+    private var cachedFallbackArtwork: Bitmap? = null
+    private var currentAccentStyle: AuroraAccentStyle = AuroraAccentStyle.CYAN
 
     private fun shouldRespondToFocusLoss(player: Player): Boolean {
         return player.isPlaying ||
@@ -302,13 +311,7 @@ class AuroraPlaybackService : MediaSessionService() {
         playerListener = listener
         player.addListener(listener)
 
-        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
-            .setNotificationId(NOTIFICATION_ID)
-            .setChannelId(CHANNEL_ID)
-            .setChannelName(R.string.notification_channel_name)
-            .build().apply {
-                setSmallIcon(R.drawable.ic_music_note)
-            }
+        val notificationProvider = AuroraMediaNotificationProvider(this)
         setMediaNotificationProvider(notificationProvider)
 
         val sessionIntent = Intent(this, MainActivity::class.java).apply {
@@ -321,6 +324,7 @@ class AuroraPlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val notifArtPx = if (isLowRam) 224 else 320
         val gamingAwareBitmapLoader = object : BitmapLoader {
             override fun supportsMimeType(mimeType: String): Boolean {
                 return mimeType.startsWith("image/")
@@ -332,7 +336,7 @@ class AuroraPlaybackService : MediaSessionService() {
                 }
                 val future = SettableFuture.create<Bitmap>()
                 serviceScope.launch(Dispatchers.IO) {
-                    val decoded = decodeSampledNotificationBitmap(data, targetPx = 192, preferRgb565 = isLowRam)
+                    val decoded = decodeSampledNotificationBitmap(data, targetPx = notifArtPx, preferRgb565 = isLowRam)
                     if (decoded != null) {
                         future.set(decoded)
                     } else {
@@ -352,7 +356,7 @@ class AuroraPlaybackService : MediaSessionService() {
                     val bitmap = app.artworkCache.loadThumbnail(
                         trackUri = trackId,
                         albumArtUri = uri.toString(),
-                        targetPx = 192
+                        targetPx = notifArtPx
                     )
                     if (bitmap != null) {
                         future.set(bitmap)
@@ -377,6 +381,7 @@ class AuroraPlaybackService : MediaSessionService() {
             val prefs = app.preferences.getSnapshot()
             val isExtreme = prefs.gamingProfile == GamingProfile.EXTREME
             interruptionPolicy = prefs.interruptionPolicy
+            currentAccentStyle = prefs.accentStyle
             userDesiredVolume = prefs.playerVolume
             player.volume = userDesiredVolume
             player.setPlaybackSpeed(prefs.audioPlaybackSpeed)
@@ -390,11 +395,21 @@ class AuroraPlaybackService : MediaSessionService() {
             refreshNotificationActions(app)
         }
 
-        // Keep notification action icons reactive to favorites & gaming mode changes
+        // Keep notification action icons reactive to favorites, accent & gaming mode changes
         serviceScope.launch {
             app.musicRepository.favoriteUris
                 .collect { favs ->
                     latestFavoriteUris = favs
+                    refreshNotificationActions(app)
+                }
+        }
+        serviceScope.launch {
+            app.preferences.prefsFlow
+                .map { it.accentStyle }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { accent ->
+                    currentAccentStyle = accent
                     refreshNotificationActions(app)
                 }
         }
@@ -409,6 +424,8 @@ class AuroraPlaybackService : MediaSessionService() {
                     applyEngineModeToAudioPipeline(isExtreme = isExtreme, app = app, prefs = snap, forceAttachEq = false)
                     if (isExtreme) {
                         app.artworkCache.clearAll()
+                        cachedFallbackArtwork?.takeIf { !it.isRecycled }?.recycle()
+                        cachedFallbackArtwork = null
                     }
                     refreshNotificationActions(app)
                 }
@@ -717,11 +734,142 @@ class AuroraPlaybackService : MediaSessionService() {
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
                     description = getString(R.string.notification_channel_desc)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     setShowBadge(false)
                 }
                 nm.createNotificationChannel(channel)
             }
         }
+    }
+
+    /**
+     * Real Android Media3 system notification provider inspired by iOS 26 Liquid Glass:
+     * preserves authentic MediaSession token, lockscreen controls, Bluetooth AVRCP & resumption,
+     * while enriching colorized palette, public lockscreen visibility, compact transport controls,
+     * engine mode badge, and lightweight AURORA artwork fallback.
+     */
+    private inner class AuroraMediaNotificationProvider(
+        context: Context
+    ) : MediaNotification.Provider {
+
+        private val delegate = DefaultMediaNotificationProvider.Builder(context)
+            .setNotificationId(NOTIFICATION_ID)
+            .setChannelId(CHANNEL_ID)
+            .setChannelName(R.string.notification_channel_name)
+            .build().apply {
+                setSmallIcon(R.drawable.ic_music_note)
+            }
+
+        override fun createNotification(
+            mediaSession: MediaSession,
+            customLayout: ImmutableList<CommandButton>,
+            actionFactory: MediaNotification.ActionFactory,
+            onNotificationChangedCallback: MediaNotification.Provider.Callback
+        ): MediaNotification {
+            val wrappedCallback = MediaNotification.Provider.Callback { updated ->
+                onNotificationChangedCallback.onNotificationChanged(
+                    enhanceMediaNotification(mediaSession, updated)
+                )
+            }
+            val base = delegate.createNotification(mediaSession, customLayout, actionFactory, wrappedCallback)
+            return enhanceMediaNotification(mediaSession, base)
+        }
+
+        override fun handleCustomCommand(
+            session: MediaSession,
+            action: String,
+            extras: Bundle
+        ): Boolean {
+            return delegate.handleCustomCommand(session, action, extras)
+        }
+    }
+
+    private fun enhanceMediaNotification(
+        mediaSession: MediaSession,
+        base: MediaNotification
+    ): MediaNotification {
+        val app = application as AuroraApplication
+        val mode = app.gamingEngine.engineSpec.value.mode
+        val allowArtwork = app.gamingEngine.engineSpec.value.artworkAllowed
+        val baseNotif = base.notification
+
+        val modeBadge = when (mode) {
+            AuroraEngineMode.PREMIUM_MODE -> "AURORA · Liquid Glass"
+            AuroraEngineMode.GAMING_BALANCED -> "AURORA · Equilibrado"
+            AuroraEngineMode.GAMING_EXTREME -> "AURORA · Gaming"
+        }
+
+        val accentSurfaceColor = when (mode) {
+            AuroraEngineMode.GAMING_EXTREME -> Color.rgb(12, 16, 26)
+            else -> when (currentAccentStyle) {
+                AuroraAccentStyle.CYAN -> ContextCompat.getColor(this, R.color.aurora_deep_graphite)
+                AuroraAccentStyle.EMERALD -> ContextCompat.getColor(this, R.color.aurora_emerald_deep)
+                AuroraAccentStyle.VIOLET -> ContextCompat.getColor(this, R.color.aurora_violet_deep)
+                AuroraAccentStyle.CORAL -> ContextCompat.getColor(this, R.color.aurora_coral_deep)
+                AuroraAccentStyle.GOLD -> ContextCompat.getColor(this, R.color.aurora_gold_deep)
+            }
+        }
+
+        val currentTitle = mediaSession.player.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
+        val currentArtist = mediaSession.player.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }
+
+        val builder = NotificationCompat.Builder(this, baseNotif)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setColor(accentSurfaceColor)
+            .setColorized(true)
+            .setSubText(modeBadge)
+            .setShowWhen(false)
+            .setOngoing(mediaSession.player.isPlaying)
+
+        if (currentTitle == null && baseNotif.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).isNullOrBlank()) {
+            builder.setContentTitle(getString(R.string.notif_fallback_title))
+        }
+        if (currentArtist == null && baseNotif.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).isNullOrBlank()) {
+            builder.setContentText(getString(R.string.notif_fallback_artist))
+        }
+
+        if (allowArtwork) {
+            val hasLargeIcon = baseNotif.getLargeIcon() != null
+            if (!hasLargeIcon) {
+                getOrDecodeFallbackNotificationArtwork()?.let { fallback ->
+                    if (!fallback.isRecycled) {
+                        builder.setLargeIcon(fallback)
+                    }
+                }
+            }
+        } else {
+            builder.setLargeIcon(null as Bitmap?)
+        }
+
+        return MediaNotification(base.notificationId, builder.build())
+    }
+
+    private fun getOrDecodeFallbackNotificationArtwork(): Bitmap? {
+        cachedFallbackArtwork?.takeIf { !it.isRecycled }?.let { return it }
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+            inSampleSize = 2
+        }
+        val decoded = runCatching {
+            BitmapFactory.decodeResource(resources, R.drawable.ic_aurora_launcher_art, opts)
+        }.getOrNull() ?: return null
+        val target = 192
+        val maxDim = maxOf(decoded.width, decoded.height)
+        val result = if (maxDim > target) {
+            val scale = target.toFloat() / maxDim.toFloat()
+            val sw = (decoded.width * scale).toInt().coerceAtLeast(1)
+            val sh = (decoded.height * scale).toInt().coerceAtLeast(1)
+            runCatching {
+                Bitmap.createScaledBitmap(decoded, sw, sh, true).also { scaled ->
+                    if (scaled !== decoded) decoded.recycle()
+                }
+            }.getOrElse { decoded }
+        } else {
+            decoded
+        }
+        cachedFallbackArtwork = result
+        return result
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -749,6 +897,8 @@ class AuroraPlaybackService : MediaSessionService() {
         app.equalizerManager.release()
         mediaSession?.release()
         mediaSession = null
+        cachedFallbackArtwork?.takeIf { !it.isRecycled }?.recycle()
+        cachedFallbackArtwork = null
         serviceScope.cancel()
         super.onDestroy()
     }

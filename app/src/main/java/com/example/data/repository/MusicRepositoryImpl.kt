@@ -2,7 +2,6 @@ package com.example.data.repository
 
 import com.example.data.local.AuroraDao
 import com.example.data.local.PlaylistEntity
-import com.example.data.local.PlaylistTrackCrossRef
 import com.example.data.local.TrackStatsEntity
 import com.example.domain.model.Playlist
 import com.example.domain.model.Track
@@ -15,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -141,23 +139,11 @@ class MusicRepositoryImpl(
     }
 
     override suspend fun deletePlaylist(playlistId: Long) = withContext(Dispatchers.IO) {
-        dao.clearPlaylistTracks(playlistId)
-        dao.deletePlaylist(playlistId)
+        dao.deletePlaylistAtomic(playlistId)
     }
 
     override suspend fun addTrackToPlaylist(playlistId: Long, trackUri: String) = withContext(Dispatchers.IO) {
-        val existingRefs = dao.observeAllPlaylistRefs().first()
-        if (existingRefs.any { it.playlistId == playlistId && it.trackUri == trackUri }) {
-            return@withContext
-        }
-        val nextOrder = dao.getMaxSortOrder(playlistId) + 1
-        dao.insertPlaylistTrack(
-            PlaylistTrackCrossRef(
-                playlistId = playlistId,
-                trackUri = trackUri,
-                sortOrder = nextOrder
-            )
-        )
+        dao.addTrackToPlaylistSafely(playlistId, trackUri)
     }
 
     override suspend fun removeTrackFromPlaylist(playlistId: Long, trackUri: String) = withContext(Dispatchers.IO) {
@@ -166,10 +152,7 @@ class MusicRepositoryImpl(
 
     override suspend fun reorderPlaylistTrack(playlistId: Long, fromIndex: Int, toIndex: Int) =
         withContext(Dispatchers.IO) {
-            val refs = dao.observeAllPlaylistRefs().first()
-                .filter { it.playlistId == playlistId }
-                .sortedBy { it.sortOrder }
-                .toMutableList()
+            val refs = dao.getPlaylistRefs(playlistId).toMutableList()
             if (fromIndex !in refs.indices || toIndex !in refs.indices || fromIndex == toIndex) {
                 return@withContext
             }

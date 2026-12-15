@@ -1,0 +1,310 @@
+package com.example
+
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.os.Binder
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaNotification
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.test.core.app.ApplicationProvider
+import com.example.domain.model.AuroraAccentStyle
+import com.example.domain.model.GamingProfile
+import com.example.gaming.AuroraEngineMode
+import com.example.service.AuroraPlaybackService
+import com.example.ui.control.AuroraControlCenterSheet
+import com.example.ui.settings.SettingsCategoryFragment
+import com.google.common.collect.ImmutableList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class Phase5BrandAndNotificationTest {
+
+    private lateinit var app: AuroraApplication
+
+    @Before
+    fun resetState() {
+        app = ApplicationProvider.getApplicationContext() as AuroraApplication
+        Shadows.shadowOf(app).setComponentNameAndServiceForBindService(
+            ComponentName(app as Application, AuroraPlaybackService::class.java),
+            Binder()
+        )
+        runBlocking {
+            app.preferences.setGamingProfile(GamingProfile.OFF)
+            app.preferences.setAccentStyle(AuroraAccentStyle.CYAN)
+        }
+    }
+
+    @Test
+    fun `official branding is strictly AURORA across strings metadata and UI screens`() {
+        assertEquals("AURORA", app.getString(R.string.app_name))
+        assertFalse(app.getString(R.string.permission_audio_desc).contains("Aurora Music", ignoreCase = true))
+        assertFalse(app.getString(R.string.permission_audio_desc).contains("Aurora Media", ignoreCase = true))
+        assertTrue(app.getString(R.string.permission_audio_desc).contains("AURORA"))
+
+        // Verify metadata.json and settings.gradle.kts when running inside repo root
+        val metadataFile = File("metadata.json").takeIf { it.exists() } ?: File("../metadata.json")
+        if (metadataFile.exists()) {
+            val raw = metadataFile.readText()
+            assertTrue(raw.contains("\"name\": \"AURORA\""))
+            assertFalse(raw.contains("Aurora Music Player"))
+        }
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("AURORA", activity.findViewById<TextView>(R.id.splash_title).text.toString())
+
+        // Verify Control Center differentiates cleanly as in-app AURORA deck
+        activity.openControlCenter()
+        ShadowLooper.idleMainLooper()
+        val ccSheet = activity.supportFragmentManager
+            .findFragmentByTag(AuroraControlCenterSheet.TAG) as AuroraControlCenterSheet
+        val ccView = ccSheet.requireView()
+        assertTrue(ccView.findViewById<View>(R.id.cc_btn_prev).layoutParams.width >= 48)
+        assertTrue(ccView.findViewById<View>(R.id.cc_btn_next).layoutParams.width >= 48)
+        ccSheet.dismissAllowingStateLoss()
+
+        // Verify About screen displays AURORA 1.0.0 cleanly
+        activity.openSettingsCategoryScreen(SettingsCategoryFragment.CAT_ABOUT)
+        ShadowLooper.idleMainLooper()
+        val aboutFrag = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as SettingsCategoryFragment
+        val aboutText = aboutFrag.requireView().findViewById<TextView>(R.id.settings_about_hardware).text.toString()
+        assertTrue(aboutText.contains("AURORA 1.0.0"))
+        assertFalse(aboutText.contains("Aurora Music Player"))
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `custom adaptive icon and round density mipmaps resolve without webp conflicts`() {
+        val launcherDrawable = ContextCompat.getDrawable(app, R.mipmap.ic_launcher)
+        val roundDrawable = ContextCompat.getDrawable(app, R.mipmap.ic_launcher_round)
+        assertNotNull(launcherDrawable)
+        assertNotNull(roundDrawable)
+        assertNotNull(ContextCompat.getDrawable(app, R.drawable.ic_aurora_launcher_art))
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            assertTrue(launcherDrawable is AdaptiveIconDrawable)
+            assertTrue(roundDrawable is AdaptiveIconDrawable)
+        }
+
+        val resDir = File("src/main/res").takeIf { it.exists() } ?: File("app/src/main/res")
+        if (resDir.exists()) {
+            listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi").forEach { density ->
+                val dir = File(resDir, "mipmap-$density")
+                val sq = File(dir, "ic_launcher.png")
+                val rnd = File(dir, "ic_launcher_round.png")
+                assertTrue("Missing $sq", sq.exists() && sq.length() > 0L)
+                assertTrue("Missing $rnd", rnd.exists() && rnd.length() > 0L)
+                assertFalse("Legacy webp should be removed in $density", File(dir, "ic_launcher.webp").exists())
+                assertFalse("Legacy round webp should be removed in $density", File(dir, "ic_launcher_round.webp").exists())
+
+                val bmp = BitmapFactory.decodeFile(rnd.absolutePath)
+                assertNotNull(bmp)
+                assertEquals(0, android.graphics.Color.alpha(bmp.getPixel(0, 0)))
+                bmp.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun `real system media3 notification includes media session controls lockscreen visibility and gaming degradation`() {
+        val serviceController = Robolectric.buildService(AuroraPlaybackService::class.java).create()
+        val service = serviceController.get()
+        ShadowLooper.idleMainLooper()
+
+        // Notification channel properties for Android O+ / Android 11 One UI
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = nm.getNotificationChannel(AuroraPlaybackService.CHANNEL_ID)
+            assertNotNull(channel)
+            assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
+            assertEquals(Notification.VISIBILITY_PUBLIC, channel.lockscreenVisibility)
+            assertFalse(channel.canShowBadge())
+        }
+
+        val sessionField = AuroraPlaybackService::class.java.getDeclaredField("mediaSession").apply {
+            isAccessible = true
+        }
+        val session = sessionField.get(service) as MediaSession
+        val player = session.player
+
+        // Queue 2 real tracks so Previous, Play/Pause, Next commands are all active
+        val item1 = MediaItem.Builder()
+            .setMediaId("content://media/external/audio/media/501")
+            .setUri("content://media/external/audio/media/501")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle("Northern Lights")
+                    .setArtist("Boreal Synth")
+                    .setAlbumTitle("Obsidian Glass")
+                    .build()
+            )
+            .build()
+        val item2 = MediaItem.Builder()
+            .setMediaId("content://media/external/audio/media/502")
+            .setUri("content://media/external/audio/media/502")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle("Polar Drift")
+                    .setArtist("Aurora Lab")
+                    .build()
+            )
+            .build()
+        player.setMediaItems(listOf(item1, item2))
+        player.prepare()
+        ShadowLooper.idleMainLooper()
+
+        val providerField = androidx.media3.session.MediaSessionService::class.java
+            .getDeclaredField("mediaNotificationProvider").apply { isAccessible = true }
+        val provider = providerField.get(service) as MediaNotification.Provider
+
+        val customLayout = ImmutableList.of(
+            CommandButton.Builder()
+                .setSessionCommand(SessionCommand(AuroraPlaybackService.CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
+                .setIconResId(R.drawable.ic_favorite_border)
+                .setDisplayName(service.getString(R.string.notif_action_favorite))
+                .build(),
+            CommandButton.Builder()
+                .setSessionCommand(SessionCommand(AuroraPlaybackService.CMD_TOGGLE_GAMING, Bundle.EMPTY))
+                .setIconResId(R.drawable.ic_bolt)
+                .setDisplayName(service.getString(R.string.notif_action_gaming_on))
+                .build(),
+            CommandButton.Builder()
+                .setSessionCommand(SessionCommand(AuroraPlaybackService.CMD_STOP_PLAYBACK, Bundle.EMPTY))
+                .setIconResId(R.drawable.ic_close)
+                .setDisplayName(service.getString(R.string.notif_action_stop))
+                .build()
+        )
+
+        var reqSeq = 1
+        val testActionFactory = object : MediaNotification.ActionFactory {
+            override fun createMediaAction(
+                mediaSession: MediaSession,
+                icon: IconCompat,
+                title: CharSequence,
+                command: Int
+            ): NotificationCompat.Action {
+                val intent = PendingIntent.getService(
+                    service,
+                    reqSeq++,
+                    Intent(service, AuroraPlaybackService::class.java),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+                return NotificationCompat.Action.Builder(icon, title, intent).build()
+            }
+
+            override fun createCustomAction(
+                mediaSession: MediaSession,
+                icon: IconCompat,
+                title: CharSequence,
+                customAction: String,
+                extras: Bundle
+            ): NotificationCompat.Action {
+                val intent = PendingIntent.getService(
+                    service,
+                    reqSeq++,
+                    Intent(service, AuroraPlaybackService::class.java).setAction(customAction),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+                return NotificationCompat.Action.Builder(icon, title, intent).build()
+            }
+
+            override fun createCustomActionFromCustomCommandButton(
+                mediaSession: MediaSession,
+                customCommandButton: CommandButton
+            ): NotificationCompat.Action {
+                return createCustomAction(
+                    mediaSession,
+                    IconCompat.createWithResource(service, customCommandButton.iconResId),
+                    customCommandButton.displayName,
+                    customCommandButton.sessionCommand?.customAction ?: "custom",
+                    customCommandButton.extras
+                )
+            }
+
+            override fun createMediaActionPendingIntent(
+                mediaSession: MediaSession,
+                command: Long
+            ): PendingIntent {
+                return PendingIntent.getService(
+                    service,
+                    reqSeq++,
+                    Intent(service, AuroraPlaybackService::class.java),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+        }
+
+        // 1. Premium Mode notification
+        val mediaNotif = provider.createNotification(
+            session,
+            customLayout,
+            testActionFactory
+        ) { }
+        assertEquals(AuroraPlaybackService.NOTIFICATION_ID, mediaNotif.notificationId)
+        val notif = mediaNotif.notification
+        assertEquals(Notification.VISIBILITY_PUBLIC, notif.visibility)
+        assertEquals("Northern Lights", notif.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals("Boreal Synth", notif.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals("AURORA · Liquid Glass", notif.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        assertTrue(notif.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))
+        assertNotNull("Premium notification should attach AURORA fallback artwork", notif.getLargeIcon())
+
+        val actions = notif.actions
+        assertNotNull(actions)
+        assertTrue("Expected transport + custom actions, got ${actions.size}", actions.size >= 4)
+        actions.forEach { assertNotNull(it.actionIntent) }
+        val compactIndices = notif.extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS)
+        assertNotNull(compactIndices)
+        assertTrue("Expected compact Prev/Play-Pause/Next indices", compactIndices!!.size >= 2)
+
+        // 2. Gaming Extreme mode strips heavy artwork bitmap & updates header badge
+        app.gamingEngine.syncFromProfile(GamingProfile.EXTREME)
+        assertEquals(AuroraEngineMode.GAMING_EXTREME, app.gamingEngine.engineSpec.value.mode)
+        val extremeNotif = provider.createNotification(
+            session,
+            customLayout,
+            testActionFactory
+        ) { }.notification
+        assertEquals("AURORA · Gaming", extremeNotif.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        assertNull("Gaming Extreme must strip notification largeIcon to conserve RAM", extremeNotif.getLargeIcon())
+
+        serviceController.destroy()
+        ShadowLooper.idleMainLooper()
+    }
+}

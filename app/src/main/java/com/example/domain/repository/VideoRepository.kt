@@ -13,6 +13,7 @@ interface VideoRepository {
     val isScanning: Flow<Boolean>
 
     suspend fun scanVideos(incremental: Boolean = false)
+    fun getCachedHistoryForVideo(videoUri: String): VideoHistoryEntry? = null
     suspend fun getHistoryForVideo(videoUri: String): VideoHistoryEntry?
     suspend fun saveVideoProgress(
         videoUri: String,

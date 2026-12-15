@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * In-app Aurora Control Center inspired by iOS 26 Liquid Glass.
- * Operates strictly inside Aurora Music with zero invasive system permissions.
+ * In-app AURORA Control Center inspired by iOS 26 Liquid Glass.
+ * Operates strictly inside AURORA with zero invasive system permissions or One UI overlays.
  */
 class AuroraControlCenterSheet : GlassSheet() {
 

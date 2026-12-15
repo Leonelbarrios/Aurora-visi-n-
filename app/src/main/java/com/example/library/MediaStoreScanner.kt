@@ -6,12 +6,14 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.annotation.VisibleForTesting
 import androidx.documentfile.provider.DocumentFile
 import com.example.core.PermissionHelper
 import com.example.domain.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 class MediaStoreScanner(private val context: Context) {
 
@@ -36,11 +38,9 @@ class MediaStoreScanner(private val context: Context) {
             }
         }
 
-        val existingSafByUri = if (incrementalOnly) {
-            existingTracks.filter { it.isSafSource }.associateBy { it.contentUri }
-        } else {
-            emptyMap()
-        }
+        val existingSafByUri = existingTracks
+            .filter { it.isSafSource }
+            .associateBy { it.contentUri }
 
         // 3. Scan user-selected SAF folders
         for (treeUriStr in safFolderUris) {
@@ -48,7 +48,29 @@ class MediaStoreScanner(private val context: Context) {
             safTracks.forEach { resultMap.putIfAbsent(it.contentUri, it) }
         }
 
-        resultMap.values.sortedByDescending { it.dateAddedSec }
+        deduplicateTracks(resultMap.values.toList())
+            .sortedByDescending { it.dateAddedSec }
+    }
+
+    @VisibleForTesting
+    internal fun deduplicateTracks(tracks: List<Track>): List<Track> {
+        if (tracks.size <= 1) return tracks
+        val byUri = LinkedHashMap<String, Track>(tracks.size)
+        val seenSignatures = HashSet<String>(tracks.size)
+        for (track in tracks) {
+            if (byUri.containsKey(track.contentUri)) continue
+            val sig = trackSignature(track)
+            if (sig != null && !seenSignatures.add(sig)) continue
+            byUri[track.contentUri] = track
+        }
+        return byUri.values.toList()
+    }
+
+    private fun trackSignature(track: Track): String? {
+        if (track.sizeBytes <= 0L || track.durationMs <= 0L) return null
+        val title = track.title.trim().lowercase(Locale.ROOT)
+        if (title.isBlank() || title == "sin título") return null
+        return "$title|${track.durationMs}|${track.sizeBytes}"
     }
 
     private fun queryMediaStore(): List<Track> {
@@ -209,7 +231,12 @@ class MediaStoreScanner(private val context: Context) {
                     val fileSize = file.length()
                     val fileModSec = file.lastModified() / 1000L
                     val cached = existingSafByUri[uriStr]
-                    if (cached != null && cached.sizeBytes == fileSize && cached.dateAddedSec == fileModSec) {
+                    if (cached != null &&
+                        cached.sizeBytes == fileSize &&
+                        cached.dateAddedSec == fileModSec &&
+                        fileSize > 0L &&
+                        cached.durationMs > 0L
+                    ) {
                         out.add(cached)
                         continue
                     }

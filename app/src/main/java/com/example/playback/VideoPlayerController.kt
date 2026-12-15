@@ -3,6 +3,7 @@ package com.example.playback
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -36,7 +37,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.FileNotFoundException
 import java.util.Locale
+
+enum class VideoErrorType {
+    NONE,
+    FILE_MISSING,
+    PERMISSION_REVOKED,
+    UNSUPPORTED_FORMAT,
+    PLAYBACK_ERROR
+}
 
 data class VideoPlayerTrackOption(
     val id: String,
@@ -71,9 +81,12 @@ data class VideoPlayerUiState(
     val subtitlesEnabled: Boolean = true,
     val hasPrevious: Boolean = false,
     val hasNext: Boolean = false,
+    val sleepTimerRemainingMs: Long = 0L,
+    val sleepAfterCurrentVideo: Boolean = false,
     val audioTracks: List<VideoPlayerTrackOption> = emptyList(),
     val subtitleTracks: List<VideoPlayerTrackOption> = emptyList(),
     val diagnostics: VideoTrackDiagnostics? = null,
+    val errorType: VideoErrorType = VideoErrorType.NONE,
     val errorMessage: String? = null
 )
 
@@ -93,6 +106,7 @@ class VideoPlayerController(
 
     private var player: ExoPlayer? = null
     private var pollJob: Job? = null
+    private var sleepTimerJob: Job? = null
     private var lastPeriodicPersistMs: Long = 0L
 
     private var queue: List<VideoItem> = emptyList()
@@ -157,7 +171,8 @@ class VideoPlayerController(
                     isPlaying = isPlaying,
                     positionMs = pos,
                     durationMs = dur,
-                    errorMessage = null
+                    errorType = if (isPlaying) VideoErrorType.NONE else it.errorType,
+                    errorMessage = if (isPlaying) null else it.errorMessage
                 )
             }
             pushCoordinatorSummary()
@@ -174,15 +189,21 @@ class VideoPlayerController(
             val active = player ?: return
             val ended = playbackState == Player.STATE_ENDED
             val dur = active.duration.coerceAtLeast(_state.value.video?.durationMs ?: 0L)
+            val wasSleepEnd = ended && _state.value.sleepAfterCurrentVideo
             _state.update {
                 it.copy(
                     isBuffering = playbackState == Player.STATE_BUFFERING,
                     isEnded = ended,
-                    durationMs = dur
+                    durationMs = dur,
+                    sleepAfterCurrentVideo = if (wasSleepEnd) false else it.sleepAfterCurrentVideo
                 )
             }
             if (ended) {
                 persistProgressSnapshot(forceCompleted = true)
+                if (wasSleepEnd) {
+                    active.pause()
+                    pushCoordinatorSummary()
+                }
             }
         }
 
@@ -192,13 +213,17 @@ class VideoPlayerController(
 
         override fun onPlayerError(error: PlaybackException) {
             pollJob?.cancel()
+            pollJob = null
+            val (type, message) = classifyPlaybackError(error)
             _state.update {
                 it.copy(
                     isPlaying = false,
                     isBuffering = false,
-                    errorMessage = "No se pudo reproducir este vídeo (${error.errorCodeName})."
+                    errorType = type,
+                    errorMessage = message
                 )
             }
+            pushCoordinatorSummary()
         }
     }
 
@@ -207,7 +232,8 @@ class VideoPlayerController(
         startIndex: Int,
         startFromBeginning: Boolean,
         initialSpeed: Float,
-        subtitlesEnabled: Boolean
+        subtitlesEnabled: Boolean,
+        overridePositionMs: Long? = null
     ) {
         if (videos.isEmpty()) return
         queue = videos
@@ -216,10 +242,10 @@ class VideoPlayerController(
         externalSubtitleLabel = null
 
         val target = queue[currentIndex]
-        val resumeMs = if (!startFromBeginning && target.hasMeaningfulResume) {
-            target.lastPositionMs.coerceAtLeast(0L)
-        } else {
-            0L
+        val resumeMs = when {
+            overridePositionMs != null -> overridePositionMs.coerceAtLeast(0L)
+            !startFromBeginning && target.hasMeaningfulResume -> target.lastPositionMs.coerceAtLeast(0L)
+            else -> 0L
         }
 
         // Coordinate single-source playback: pauses Aurora Music immediately
@@ -251,6 +277,7 @@ class VideoPlayerController(
                 hasPrevious = currentIndex > 0,
                 hasNext = currentIndex < queue.lastIndex,
                 isEnded = false,
+                errorType = VideoErrorType.NONE,
                 errorMessage = null
             )
         }
@@ -314,7 +341,7 @@ class VideoPlayerController(
                 )
             }
             if (active.playbackState == Player.STATE_ENDED) {
-                active.seekTo(0L)
+                seekTo(0L)
             }
             if (active.playbackState == Player.STATE_IDLE) {
                 active.prepare()
@@ -361,6 +388,51 @@ class VideoPlayerController(
 
     fun setAspectMode(mode: VideoAspectMode) {
         _state.update { it.copy(aspectMode = mode) }
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        val clampedMin = minutes.coerceAtLeast(1)
+        sleepTimerJob?.cancel()
+        val durationMs = clampedMin * 60_000L
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = durationMs,
+                sleepAfterCurrentVideo = false
+            )
+        }
+        sleepTimerJob = uiScope.launch {
+            var remaining = durationMs
+            while (remaining > 0L) {
+                delay(1_000L)
+                remaining = (remaining - 1_000L).coerceAtLeast(0L)
+                _state.update { it.copy(sleepTimerRemainingMs = remaining) }
+            }
+            pause()
+            pushCoordinatorSummary()
+        }
+    }
+
+    fun toggleSleepAfterCurrentVideo() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        val next = !_state.value.sleepAfterCurrentVideo
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = 0L,
+                sleepAfterCurrentVideo = next
+            )
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = 0L,
+                sleepAfterCurrentVideo = false
+            )
+        }
     }
 
     fun selectAudioTrack(option: VideoPlayerTrackOption) {
@@ -417,6 +489,7 @@ class VideoPlayerController(
         active.trackSelectionParameters = active.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .build()
         active.setMediaItem(buildMediaItem(currentVideo, subConfig), currentPos)
         active.prepare()
@@ -430,6 +503,37 @@ class VideoPlayerController(
         }
     }
 
+    fun applyPersistedHistory(
+        targetUri: String,
+        positionMs: Long,
+        durationMs: Long,
+        isFavorite: Boolean,
+        isCompleted: Boolean,
+        allowResumeSeek: Boolean
+    ) {
+        val cur = _state.value.video ?: return
+        if (cur.contentUri != targetUri) return
+        val hasMeaningful = positionMs > 2_000L && !isCompleted && (durationMs <= 0L || positionMs < durationMs - 2_500L)
+        _state.update { state ->
+            state.copy(
+                video = state.video?.copy(
+                    lastPositionMs = positionMs,
+                    isFavorite = isFavorite,
+                    isCompleted = isCompleted
+                )
+            )
+        }
+        val activePos = player?.currentPosition?.coerceAtLeast(0L) ?: _state.value.positionMs
+        if (allowResumeSeek && hasMeaningful && activePos < 1_500L) {
+            seekTo(positionMs)
+        }
+    }
+
+    @VisibleForTesting
+    internal fun simulatePlayerErrorForTest(error: PlaybackException) {
+        playerListener.onPlayerError(error)
+    }
+
     fun syncCurrentProgressToRepository() {
         persistProgressSnapshot(forceCompleted = false)
     }
@@ -437,6 +541,8 @@ class VideoPlayerController(
     fun release() {
         pollJob?.cancel()
         pollJob = null
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
         persistProgressSnapshot(forceCompleted = false)
         player?.let { active ->
             runCatching {
@@ -495,7 +601,8 @@ class VideoPlayerController(
         val active = player
         val pos = active?.currentPosition?.coerceAtLeast(0L) ?: _state.value.positionMs
         val dur = (active?.duration ?: 0L).coerceAtLeast(video.durationMs)
-        val completed = forceCompleted || (dur > 0L && pos >= dur - 3_000L)
+        val remaining = dur - pos
+        val completed = forceCompleted || (dur > 0L && remaining <= 2_500L && pos > dur / 2)
         persistScope.launch {
             videoRepository.saveVideoProgress(
                 videoUri = video.contentUri,
@@ -505,6 +612,24 @@ class VideoPlayerController(
                 isCompleted = completed
             )
         }
+    }
+
+    private fun resolveTrackLabel(
+        rawLabel: String?,
+        rawLang: String?,
+        fallbackPrefix: String,
+        index: Int
+    ): String {
+        val cleanLabel = rawLabel?.takeIf { it.isNotBlank() }
+        if (cleanLabel != null) return cleanLabel
+        val code = rawLang?.trim()?.lowercase(Locale.ROOT)
+        if (!code.isNullOrBlank() && code != "und" && code != "unknown") {
+            val display = Locale.forLanguageTag(code).displayLanguage
+            if (display.isNotBlank() && !display.equals(code, ignoreCase = true) && display != "und") {
+                return display.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+            }
+        }
+        return "$fallbackPrefix $index"
     }
 
     private fun updateTrackListsAndDiagnostics(tracks: Tracks) {
@@ -543,12 +668,7 @@ class VideoPlayerController(
                             if (fmt.channelCount > 0) audioChannels = fmt.channelCount
                             if (fmt.sampleRate > 0) audioSampleRate = fmt.sampleRate
                         }
-                        val langLabel = fmt.language?.let { code ->
-                            Locale.forLanguageTag(code).displayLanguage.takeIf { it.isNotBlank() }
-                        }
-                        val label = fmt.label?.takeIf { it.isNotBlank() }
-                            ?: langLabel
-                            ?: "Pista de audio ${audioList.size + 1}"
+                        val label = resolveTrackLabel(fmt.label, fmt.language, "Pista de audio", audioList.size + 1)
                         val detailParts = buildList {
                             if (fmt.channelCount > 0) add("${fmt.channelCount} ch")
                             if (fmt.sampleRate > 0) add("${fmt.sampleRate / 1000} kHz")
@@ -569,12 +689,7 @@ class VideoPlayerController(
                 C.TRACK_TYPE_TEXT -> {
                     for (i in 0 until group.length) {
                         val fmt = group.getTrackFormat(i)
-                        val langLabel = fmt.language?.let { code ->
-                            Locale.forLanguageTag(code).displayLanguage.takeIf { it.isNotBlank() }
-                        }
-                        val label = fmt.label?.takeIf { it.isNotBlank() }
-                            ?: langLabel
-                            ?: "Subtítulo ${subtitleList.size + 1}"
+                        val label = resolveTrackLabel(fmt.label, fmt.language, "Subtítulo", subtitleList.size + 1)
                         val detail = fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.ROOT) ?: "SUB"
                         subtitleList.add(
                             VideoPlayerTrackOption(
@@ -626,5 +741,41 @@ class VideoPlayerController(
             builder.setSubtitleConfigurations(listOf(subConfig))
         }
         return builder.build()
+    }
+
+    companion object {
+        @VisibleForTesting
+        internal fun classifyPlaybackError(error: PlaybackException): Pair<VideoErrorType, String> {
+            var cause: Throwable? = error
+            var hasFileNotFound = false
+            var hasSecurity = false
+            while (cause != null) {
+                when (cause) {
+                    is FileNotFoundException -> hasFileNotFound = true
+                    is SecurityException -> hasSecurity = true
+                }
+                cause = cause.cause
+            }
+
+            return when {
+                hasSecurity || error.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+                    VideoErrorType.PERMISSION_REVOKED to
+                        "Permiso revocado o bloqueado para leer este vídeo. Concede acceso nuevamente."
+                hasFileNotFound || error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
+                    VideoErrorType.FILE_MISSING to
+                        "Archivo no encontrado. Es posible que el vídeo haya sido movido o eliminado."
+                error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+                    VideoErrorType.UNSUPPORTED_FORMAT to
+                        "Formato o códec no compatible con este dispositivo (${error.errorCodeName})."
+                else ->
+                    VideoErrorType.PLAYBACK_ERROR to
+                        "No se pudo reproducir este vídeo (${error.errorCodeName})."
+            }
+        }
     }
 }

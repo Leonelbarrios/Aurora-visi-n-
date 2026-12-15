@@ -6,12 +6,14 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.annotation.VisibleForTesting
 import androidx.documentfile.provider.DocumentFile
 import com.example.core.PermissionHelper
 import com.example.domain.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 class VideoMediaScanner(private val context: Context) {
 
@@ -34,11 +36,9 @@ class VideoMediaScanner(private val context: Context) {
             }
         }
 
-        val existingSafByUri = if (incrementalOnly) {
-            existingVideos.filter { it.isSafSource }.associateBy { it.contentUri }
-        } else {
-            emptyMap()
-        }
+        val existingSafByUri = existingVideos
+            .filter { it.isSafSource }
+            .associateBy { it.contentUri }
 
         for (treeUriStr in safFolderUris) {
             scanSafTree(treeUriStr, existingSafByUri).forEach {
@@ -46,7 +46,29 @@ class VideoMediaScanner(private val context: Context) {
             }
         }
 
-        resultMap.values.sortedByDescending { it.dateAddedSec }
+        deduplicateVideos(resultMap.values.toList())
+            .sortedByDescending { it.dateAddedSec }
+    }
+
+    @VisibleForTesting
+    internal fun deduplicateVideos(videos: List<VideoItem>): List<VideoItem> {
+        if (videos.size <= 1) return videos
+        val byUri = LinkedHashMap<String, VideoItem>(videos.size)
+        val seenSignatures = HashSet<String>(videos.size)
+        for (video in videos) {
+            if (byUri.containsKey(video.contentUri)) continue
+            val sig = videoSignature(video)
+            if (sig != null && !seenSignatures.add(sig)) continue
+            byUri[video.contentUri] = video
+        }
+        return byUri.values.toList()
+    }
+
+    private fun videoSignature(video: VideoItem): String? {
+        if (video.sizeBytes <= 0L) return null
+        val name = video.displayName.trim().lowercase(Locale.ROOT)
+        if (name.isBlank() || name == "vídeo" || name == "vídeo local") return null
+        return "$name|${video.sizeBytes}"
     }
 
     private fun queryMediaStore(): List<VideoItem> {
@@ -160,7 +182,12 @@ class VideoMediaScanner(private val context: Context) {
                         val size = child.length().coerceAtLeast(0L)
                         val modifiedSec = child.lastModified() / 1000L
                         val cached = existingSafByUri[fileUri]
-                        if (cached != null && cached.sizeBytes == size && cached.dateAddedSec == modifiedSec) {
+                        if (cached != null &&
+                            cached.sizeBytes == size &&
+                            cached.dateAddedSec == modifiedSec &&
+                            size > 0L &&
+                            cached.durationMs > 0L
+                        ) {
                             items.add(cached)
                         } else {
                             items.add(extractSafVideoMetadata(child, treeUriString, rootName, mime, size, modifiedSec))

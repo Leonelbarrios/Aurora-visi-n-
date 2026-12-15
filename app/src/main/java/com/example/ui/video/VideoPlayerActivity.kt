@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Rational
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(UnstableApi::class)
 class VideoPlayerActivity : AppCompatActivity() {
@@ -82,6 +84,15 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var launchIntentJob: Job? = null
     private var lastVideoHeaderKey: String? = null
     private var lastPipParamsKey: String? = null
+    private var lastAppliedAspectMode: VideoAspectMode? = null
+
+    private var restoredVideoUri: String? = null
+    private var restoredPositionMs: Long = -1L
+    private var restoredSpeed: Float? = null
+    private var restoredSubtitlesEnabled: Boolean? = null
+    private var restoredAspectOrdinal: Int = -1
+    private var restoredTouchLocked: Boolean = false
+    private var restoredManualLandscape: Boolean? = null
 
     private val subtitlePickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -122,11 +133,66 @@ class VideoPlayerActivity : AppCompatActivity() {
             gamingModeController = app.gamingModeController
         )
 
+        if (savedInstanceState != null) {
+            restoredVideoUri = savedInstanceState.getString(KEY_STATE_VIDEO_URI)
+            restoredPositionMs = savedInstanceState.getLong(KEY_STATE_POSITION_MS, -1L)
+            if (savedInstanceState.containsKey(KEY_STATE_SPEED)) {
+                restoredSpeed = savedInstanceState.getFloat(KEY_STATE_SPEED, 1.0f)
+            }
+            if (savedInstanceState.containsKey(KEY_STATE_SUBTITLES_ENABLED)) {
+                restoredSubtitlesEnabled = savedInstanceState.getBoolean(KEY_STATE_SUBTITLES_ENABLED, true)
+            }
+            restoredAspectOrdinal = savedInstanceState.getInt(KEY_STATE_ASPECT_ORDINAL, -1)
+            restoredTouchLocked = savedInstanceState.getBoolean(KEY_STATE_TOUCH_LOCKED, false)
+            if (savedInstanceState.containsKey(KEY_STATE_MANUAL_LANDSCAPE)) {
+                restoredManualLandscape = savedInstanceState.getBoolean(KEY_STATE_MANUAL_LANDSCAPE)
+            }
+        }
+
         setupSystemBarsAndInsets()
         setupPlayerViewAndControls()
         setupTouchGestures()
         observePlayerState()
+        if (restoredAspectOrdinal in VideoAspectMode.entries.indices) {
+            val mode = VideoAspectMode.entries[restoredAspectOrdinal]
+            videoController.setAspectMode(mode)
+            applyAspectMode(mode)
+            lastAppliedAspectMode = mode
+        }
+        if (restoredTouchLocked) {
+            setTouchLocked(true)
+        }
         launchFromIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::videoController.isInitialized) return
+        val curState = videoController.state.value
+        val activeUri = curState.video?.contentUri ?: intent?.getStringExtra(EXTRA_VIDEO_URI)
+        if (!activeUri.isNullOrBlank()) {
+            outState.putString(KEY_STATE_VIDEO_URI, activeUri)
+        }
+        val activePos = videoController.exoPlayer?.currentPosition?.coerceAtLeast(0L)
+            ?: curState.positionMs
+        outState.putLong(KEY_STATE_POSITION_MS, activePos)
+        outState.putFloat(KEY_STATE_SPEED, curState.speed)
+        outState.putBoolean(KEY_STATE_SUBTITLES_ENABLED, curState.subtitlesEnabled)
+        outState.putInt(KEY_STATE_ASPECT_ORDINAL, curState.aspectMode.ordinal)
+        outState.putBoolean(KEY_STATE_TOUCH_LOCKED, isTouchLocked)
+        outState.putBoolean(KEY_STATE_MANUAL_LANDSCAPE, isManualLandscape)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        isManualLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (!isInPictureInPictureModeSafely()) {
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        updatePipParamsIfSupported()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -376,7 +442,14 @@ class VideoPlayerActivity : AppCompatActivity() {
                     startY = event.y
                     dragMode = 0
                     val lpBrightness = window.attributes.screenBrightness
-                    startBrightness = if (lpBrightness in 0.05f..1.0f) lpBrightness else 0.5f
+                    startBrightness = if (lpBrightness in 0.05f..1.0f) {
+                        lpBrightness
+                    } else {
+                        val sysBrightness = runCatching {
+                            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                        }.getOrDefault(128)
+                        (sysBrightness / 255f).coerceIn(0.05f, 1.0f)
+                    }
                     maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                     startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                     scrubStartPos = videoController.state.value.positionMs
@@ -402,14 +475,14 @@ class VideoPlayerActivity : AppCompatActivity() {
                             val lp = window.attributes
                             lp.screenBrightness = target
                             window.attributes = lp
-                            val pct = ((target - 0.05f) / 0.95f * 100f).toInt().coerceIn(1, 100)
+                            val pct = ((target - 0.05f) / 0.95f * 100f).roundToInt().coerceIn(1, 100)
                             showTransientFeedback(R.drawable.ic_brightness, "$pct%")
                         }
                         2 -> {
-                            val deltaSteps = ((dy / (height * 0.6f)) * maxVolume).toInt()
+                            val deltaSteps = ((dy / (height * 0.6f)) * maxVolume).roundToInt()
                             val targetVol = (startVolume + deltaSteps).coerceIn(0, maxVolume)
                             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
-                            val pct = ((targetVol.toFloat() / maxVolume.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                            val pct = ((targetVol.toFloat() / maxVolume.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
                             showTransientFeedback(R.drawable.ic_volume, "$pct%")
                         }
                         3 -> {
@@ -457,14 +530,47 @@ class VideoPlayerActivity : AppCompatActivity() {
             binding.vpRewindSecondsBadge.text = seekSecondsSetting.toString()
             binding.vpForwardSecondsBadge.text = seekSecondsSetting.toString()
 
-            applyInitialOrientation(prefs.videoOrientationMode, fallbackItem)
+            val matchingSaved = restoredVideoUri == fallbackItem.contentUri
+            val overridePos = if (matchingSaved && restoredPositionMs >= 0L) restoredPositionMs else null
+            val effectiveSpeed = if (matchingSaved) restoredSpeed ?: prefs.videoDefaultSpeed else prefs.videoDefaultSpeed
+            val effectiveSubs = if (matchingSaved) restoredSubtitlesEnabled ?: prefs.videoSubtitlesEnabled else prefs.videoSubtitlesEnabled
+            val savedLandscape = if (matchingSaved) restoredManualLandscape else null
+            restoredVideoUri = null
+            restoredPositionMs = -1L
+            restoredSpeed = null
+            restoredSubtitlesEnabled = null
+            restoredManualLandscape = null
+
+            if (savedLandscape != null) {
+                isManualLandscape = savedLandscape
+                requestedOrientation = if (savedLandscape) {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                }
+            } else {
+                applyInitialOrientation(prefs.videoOrientationMode, fallbackItem)
+            }
             applySubtitleScale(prefs.videoSubtitleScale)
 
             val knownVideos = app.videoRepository.videos.first()
             val byUri = knownVideos.associateBy { it.contentUri }
-            val resolvedItem = byUri[fallbackItem.contentUri] ?: fallbackItem
+            val cachedHistory = app.videoRepository.getCachedHistoryForVideo(fallbackItem.contentUri)
+            val baseItem = byUri[fallbackItem.contentUri] ?: fallbackItem
+            val resolvedItem = if (cachedHistory != null) {
+                baseItem.copy(
+                    lastPositionMs = cachedHistory.positionMs,
+                    isFavorite = cachedHistory.isFavorite,
+                    isCompleted = cachedHistory.isCompleted,
+                    lastPlayedAtMs = cachedHistory.lastPlayedAtMs
+                )
+            } else {
+                baseItem
+            }
             val queue = if (queueUris.isNotEmpty()) {
-                queueUris.mapNotNull { byUri[it] }.ifEmpty { listOf(resolvedItem) }
+                queueUris.mapNotNull { uri ->
+                    if (uri == resolvedItem.contentUri) resolvedItem else byUri[uri]
+                }.ifEmpty { listOf(resolvedItem) }
             } else {
                 listOf(resolvedItem)
             }
@@ -475,10 +581,25 @@ class VideoPlayerActivity : AppCompatActivity() {
                 videos = queue,
                 startIndex = startIndex,
                 startFromBeginning = startFromBeginning,
-                initialSpeed = prefs.videoDefaultSpeed,
-                subtitlesEnabled = prefs.videoSubtitlesEnabled
+                initialSpeed = effectiveSpeed,
+                subtitlesEnabled = effectiveSubs,
+                overridePositionMs = overridePos
             )
             showHudTemporarily()
+
+            if (cachedHistory == null && byUri[fallbackItem.contentUri] == null) {
+                val persisted = app.videoRepository.getHistoryForVideo(resolvedItem.contentUri)
+                if (persisted != null) {
+                    videoController.applyPersistedHistory(
+                        targetUri = resolvedItem.contentUri,
+                        positionMs = persisted.positionMs,
+                        durationMs = persisted.durationMs,
+                        isFavorite = persisted.isFavorite,
+                        isCompleted = persisted.isCompleted,
+                        allowResumeSeek = overridePos == null && !startFromBeginning
+                    )
+                }
+            }
         }
     }
 
@@ -529,9 +650,20 @@ class VideoPlayerActivity : AppCompatActivity() {
         val diag = state.diagnostics
         val w = diag?.videoWidth?.takeIf { it > 0 } ?: video?.width ?: 0
         val h = diag?.videoHeight?.takeIf { it > 0 } ?: video?.height ?: 0
+        val sleepMinutesLeft = if (state.sleepTimerRemainingMs > 0L) {
+            ((state.sleepTimerRemainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+        } else {
+            0
+        }
         val headerKey = "${video?.contentUri}|${video?.title}|$w|$h|${state.speed}|${state.subtitlesEnabled}|" +
             "${diag?.externalSubtitleName}|${state.isPlaying}|${state.isBuffering}|${state.errorMessage}|" +
-            "${state.hasNext}|${state.aspectMode}|${state.subtitleTracks.size}|${state.audioTracks.size}|${video?.isFavorite}"
+            "${state.hasNext}|${state.aspectMode}|${state.subtitleTracks.size}|${state.audioTracks.size}|" +
+            "${video?.isFavorite}|$sleepMinutesLeft|${state.sleepAfterCurrentVideo}"
+
+        if (lastAppliedAspectMode != state.aspectMode) {
+            lastAppliedAspectMode = state.aspectMode
+            applyAspectMode(state.aspectMode)
+        }
 
         if (lastVideoHeaderKey != headerKey) {
             lastVideoHeaderKey = headerKey
@@ -544,6 +676,11 @@ class VideoPlayerActivity : AppCompatActivity() {
                     add("Subt. desact.")
                 } else if (!diag?.externalSubtitleName.isNullOrBlank()) {
                     add("Subt. ext.")
+                }
+                if (sleepMinutesLeft > 0) {
+                    add("Apagado ${sleepMinutesLeft}m")
+                } else if (state.sleepAfterCurrentVideo) {
+                    add("Al fin vídeo")
                 }
             }
             binding.vpSubtitleMeta.text = metaParts.joinToString(" · ")
@@ -698,6 +835,10 @@ class VideoPlayerActivity : AppCompatActivity() {
         } else {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         }
+        showTransientFeedback(
+            R.drawable.ic_screen_rotation,
+            if (isManualLandscape) "Horizontal" else "Vertical"
+        )
         resetAutoHideTimer()
     }
 
@@ -789,8 +930,9 @@ class VideoPlayerActivity : AppCompatActivity() {
         PopupMenu(this, anchor).apply {
             menu.add(0, 1, 0, "Pistas de audio")
             menu.add(0, 2, 1, "Subtítulos / cargar .SRT/.VTT")
-            menu.add(0, 3, 2, "Detalles técnicos reales")
-            menu.add(0, 4, 3, "Compartir vídeo")
+            menu.add(0, 5, 2, "Temporizador de apagado")
+            menu.add(0, 3, 3, "Detalles técnicos reales")
+            menu.add(0, 4, 4, "Compartir vídeo")
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> { showAudioTrackPickerDialog(); true }
@@ -802,11 +944,65 @@ class VideoPlayerActivity : AppCompatActivity() {
                         }
                         true
                     }
+                    5 -> { showSleepTimerDialog(); true }
                     else -> false
                 }
             }
             show()
         }
+    }
+
+    private fun showSleepTimerDialog() {
+        val state = videoController.state.value
+        val hasActive = state.sleepTimerRemainingMs > 0L || state.sleepAfterCurrentVideo
+        val options = buildList {
+            add("15 minutos")
+            add("30 minutos")
+            add("45 minutos")
+            add("60 minutos")
+            add("Al finalizar este vídeo")
+            if (hasActive) add("Desactivar temporizador")
+        }.toTypedArray()
+
+        GlassDialog.builder(this)
+            .setTitle("Temporizador de apagado")
+            .setItems(options) { dialog, which ->
+                when (which) {
+                    0 -> {
+                        videoController.startSleepTimer(15)
+                        showTransientFeedback(R.drawable.ic_timer, "Apagado 15m")
+                    }
+                    1 -> {
+                        videoController.startSleepTimer(30)
+                        showTransientFeedback(R.drawable.ic_timer, "Apagado 30m")
+                    }
+                    2 -> {
+                        videoController.startSleepTimer(45)
+                        showTransientFeedback(R.drawable.ic_timer, "Apagado 45m")
+                    }
+                    3 -> {
+                        videoController.startSleepTimer(60)
+                        showTransientFeedback(R.drawable.ic_timer, "Apagado 60m")
+                    }
+                    4 -> {
+                        videoController.toggleSleepAfterCurrentVideo()
+                        val msg = if (videoController.state.value.sleepAfterCurrentVideo) {
+                            "Pausa al fin"
+                        } else {
+                            "Desactivado"
+                        }
+                        showTransientFeedback(R.drawable.ic_timer, msg)
+                    }
+                    else -> {
+                        videoController.cancelSleepTimer()
+                        showTransientFeedback(R.drawable.ic_timer, "Desactivado")
+                    }
+                }
+                dialog.dismiss()
+                resetAutoHideTimer()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun showTechnicalDiagnosticsDialog() {
@@ -967,6 +1163,14 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     companion object {
         private const val ACTION_PIP_TOGGLE_PLAY = "com.example.action.VIDEO_PIP_TOGGLE_PLAY"
+        private const val KEY_STATE_VIDEO_URI = "state_video_uri"
+        private const val KEY_STATE_POSITION_MS = "state_position_ms"
+        private const val KEY_STATE_SPEED = "state_speed"
+        private const val KEY_STATE_SUBTITLES_ENABLED = "state_subtitles_enabled"
+        private const val KEY_STATE_ASPECT_ORDINAL = "state_aspect_ordinal"
+        private const val KEY_STATE_TOUCH_LOCKED = "state_touch_locked"
+        private const val KEY_STATE_MANUAL_LANDSCAPE = "state_manual_landscape"
+
         const val EXTRA_VIDEO_ID = "extra_video_id"
         const val EXTRA_VIDEO_URI = "extra_video_uri"
         const val EXTRA_VIDEO_TITLE = "extra_video_title"

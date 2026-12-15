@@ -83,8 +83,11 @@ class SettingsCategoryFragment : Fragment() {
         if (_binding != null) {
             val notifOk = PermissionHelper.hasNotificationPermission(requireContext())
             binding.settingsNotificationsStatus.text =
-                if (notifOk) "Notificaciones de reproducción activas."
-                else "Permiso de notificaciones pendiente en Android 13+."
+                if (notifOk) {
+                    "Notificación multimedia real activa en la cortina y pantalla de bloqueo (Anterior · Reproducir/Pausa · Siguiente · Favorita · Gaming)."
+                } else {
+                    "Permiso de notificaciones pendiente en Android 13+."
+                }
             viewModel.refreshMemoryTelemetry()
         }
     }
@@ -101,7 +104,7 @@ class SettingsCategoryFragment : Fragment() {
             CAT_NOTIFICATIONS -> "Notificaciones"
             CAT_PERFORMANCE -> "Memoria PSS y caché"
             CAT_STORAGE -> "Carpetas y permisos"
-            CAT_ABOUT -> "Acerca de Aurora"
+            CAT_ABOUT -> "Acerca de AURORA"
             else -> "Ajustes"
         }
 
@@ -266,7 +269,7 @@ class SettingsCategoryFragment : Fragment() {
         // 10. Hardware Info & Reset
         val hw = DeviceTierHelper.inspect(requireContext())
         binding.settingsAboutHardware.text =
-            "Aurora Music Player 1.0.0 — Ultra Light Edition\n" +
+            "AURORA 1.0.0 — Ultra Light Edition\n" +
                 "Hardware detectado: RAM ${hw.totalRamMb} MB · SDK ${Build.VERSION.SDK_INT}\n" +
                 "Perfil recomendado: ${if (hw.recommendedUltraLight) "Ultra Ligero (A10 / Low-RAM)" else "Estándar"}\n" +
                 "100% sin conexión · Sin permisos de red · Sin anuncios."
@@ -480,8 +483,11 @@ class SettingsCategoryFragment : Fragment() {
                             "Audio local: ${if (granted) "Concedido" else "Pendiente"} · " +
                                 "Carpetas SAF: ${viewModel.prefs.value.safFolderUris.size}"
                         binding.settingsNotificationsStatus.text =
-                            if (notifOk) "Notificaciones de reproducción activas."
-                            else "Permiso de notificaciones pendiente en Android 13+."
+                            if (notifOk) {
+                                "Notificación multimedia real activa en la cortina y pantalla de bloqueo (Anterior · Reproducir/Pausa · Siguiente · Favorita · Gaming)."
+                            } else {
+                                "Permiso de notificaciones pendiente en Android 13+."
+                            }
                         binding.btnSettingsGrantPermission.visibility =
                             if (granted) View.GONE else View.VISIBLE
                     }

@@ -1036,7 +1036,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/plus_jakarta_sans"
                 android:letterSpacing="0.08"
-                android:text="CONTROLES MULTIMEDIA"
+                android:text="CORTINA DEL SISTEMA Y BLOQUEO"
                 android:textColor="?attr/auroraColorAccent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -1046,7 +1046,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Notificaciones multimedia"
+                android:text="Notificación multimedia Android"
                 android:textSize="16sp" />
 
             <TextView
@@ -1240,7 +1240,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="Aurora Music Player 1.0.0"
+                    android:text="AURORA 1.0.0"
                     android:textSize="16sp" />
             </LinearLayout>
 
@@ -1251,7 +1251,7 @@
                 android:layout_marginTop="8dp"
                 android:fontFamily="@font/plus_jakarta_sans"
                 android:lineSpacingExtra="4dp"
-                android:text="Aurora Music Player 1.0.0 — Ultra Light Edition\n100% sin conexión · Sin permisos de red · Sin anuncios."
+                android:text="AURORA 1.0.0 — Ultra Light Edition\n100% sin conexión · Sin permisos de red · Sin anuncios."
                 android:textColor="?attr/auroraColorTextSecondary"
                 android:textSize="13sp" />
 

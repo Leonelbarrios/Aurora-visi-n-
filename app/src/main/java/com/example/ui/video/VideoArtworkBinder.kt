@@ -33,6 +33,26 @@ object VideoArtworkBinder {
     private const val TAG_KEY_URI = 0x7B020001
     private const val TAG_KEY_JOB = 0x7B020002
     private const val TAG_KEY_ATTACH_LISTENER = 0x7B020003
+    private const val TAG_KEY_PENDING = 0x7B020004
+
+    private data class PendingVideoRequest(
+        val videoUri: String,
+        val artworkCache: ArtworkCache,
+        val targetWidthPx: Int,
+        val targetHeightPx: Int
+    )
+
+    fun clear(
+        imageView: ImageView,
+        fallbackRes: Int = R.drawable.ic_video
+    ) {
+        (imageView.getTag(TAG_KEY_JOB) as? Job)?.cancel()
+        imageView.setTag(TAG_KEY_JOB, null)
+        imageView.setTag(TAG_KEY_PENDING, null)
+        imageView.setTag(TAG_KEY_URI, null)
+        imageView.setImageResource(fallbackRes)
+        imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
+    }
 
     fun bind(
         imageView: ImageView,
@@ -44,9 +64,11 @@ object VideoArtworkBinder {
         fallbackRes: Int = R.drawable.ic_video
     ) {
         (imageView.getTag(TAG_KEY_JOB) as? Job)?.cancel()
+        imageView.setTag(TAG_KEY_JOB, null)
         imageView.setTag(TAG_KEY_URI, videoUri)
 
         if (!allowArtwork || videoUri.isNullOrBlank()) {
+            imageView.setTag(TAG_KEY_PENDING, null)
             imageView.setImageResource(fallbackRes)
             imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
             return
@@ -55,6 +77,7 @@ object VideoArtworkBinder {
         val cacheKey = "vid_${videoUri}_${targetWidthPx}x${targetHeightPx}"
         val cached = artworkCache.getCached(cacheKey)
         if (cached != null && !cached.isRecycled) {
+            imageView.setTag(TAG_KEY_PENDING, null)
             imageView.scaleType = ImageView.ScaleType.CENTER_CROP
             imageView.setImageBitmap(cached)
             return
@@ -62,25 +85,44 @@ object VideoArtworkBinder {
 
         imageView.setImageResource(fallbackRes)
         imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        val pending = PendingVideoRequest(videoUri, artworkCache, targetWidthPx, targetHeightPx)
+        imageView.setTag(TAG_KEY_PENDING, pending)
 
         if (imageView.getTag(TAG_KEY_ATTACH_LISTENER) == null) {
-            val detachListener = object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = Unit
+            val attachListener = object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    val img = v as? ImageView ?: return
+                    val req = img.getTag(TAG_KEY_PENDING) as? PendingVideoRequest ?: return
+                    if ((img.getTag(TAG_KEY_JOB) as? Job)?.isActive == true) return
+                    startDecode(img, req)
+                }
+
                 override fun onViewDetachedFromWindow(v: View) {
                     (v.getTag(TAG_KEY_JOB) as? Job)?.cancel()
                     v.setTag(TAG_KEY_JOB, null)
                 }
             }
-            imageView.addOnAttachStateChangeListener(detachListener)
-            imageView.setTag(TAG_KEY_ATTACH_LISTENER, detachListener)
+            imageView.addOnAttachStateChangeListener(attachListener)
+            imageView.setTag(TAG_KEY_ATTACH_LISTENER, attachListener)
         }
 
+        startDecode(imageView, pending)
+    }
+
+    private fun startDecode(imageView: ImageView, req: PendingVideoRequest) {
         val owner = imageView.findViewTreeLifecycleOwner() ?: return
         val job = owner.lifecycleScope.launch {
-            val bitmap = artworkCache.loadVideoThumbnail(videoUri, targetWidthPx, targetHeightPx)
-            if (bitmap != null && !bitmap.isRecycled && imageView.getTag(TAG_KEY_URI) == videoUri) {
-                imageView.scaleType = ImageView.ScaleType.CENTER_CROP
-                imageView.setImageBitmap(bitmap)
+            val bitmap = req.artworkCache.loadVideoThumbnail(
+                req.videoUri,
+                req.targetWidthPx,
+                req.targetHeightPx
+            )
+            if (imageView.getTag(TAG_KEY_URI) == req.videoUri) {
+                imageView.setTag(TAG_KEY_PENDING, null)
+                if (bitmap != null && !bitmap.isRecycled) {
+                    imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imageView.setImageBitmap(bitmap)
+                }
             }
         }
         imageView.setTag(TAG_KEY_JOB, job)

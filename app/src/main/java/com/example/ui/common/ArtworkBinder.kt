@@ -26,6 +26,26 @@ object ArtworkBinder {
     private const val TAG_KEY_URI = 0x7A010001
     private const val TAG_KEY_JOB = 0x7A010002
     private const val TAG_KEY_ATTACH_LISTENER = 0x7A010003
+    private const val TAG_KEY_PENDING = 0x7A010004
+
+    private data class PendingTrackRequest(
+        val trackUri: String,
+        val artworkUri: String?,
+        val artworkCache: ArtworkCache,
+        val targetPx: Int
+    )
+
+    fun clear(
+        imageView: ImageView,
+        fallbackRes: Int = R.drawable.ic_music_note
+    ) {
+        (imageView.getTag(TAG_KEY_JOB) as? Job)?.cancel()
+        imageView.setTag(TAG_KEY_JOB, null)
+        imageView.setTag(TAG_KEY_PENDING, null)
+        imageView.setTag(TAG_KEY_URI, null)
+        imageView.setImageResource(fallbackRes)
+        imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
+    }
 
     fun bind(
         imageView: ImageView,
@@ -37,9 +57,11 @@ object ArtworkBinder {
         fallbackRes: Int = R.drawable.ic_music_note
     ) {
         (imageView.getTag(TAG_KEY_JOB) as? Job)?.cancel()
+        imageView.setTag(TAG_KEY_JOB, null)
         imageView.setTag(TAG_KEY_URI, trackUri)
 
         if (!allowArtwork || trackUri.isNullOrBlank()) {
+            imageView.setTag(TAG_KEY_PENDING, null)
             imageView.setImageResource(fallbackRes)
             imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
             return
@@ -48,6 +70,7 @@ object ArtworkBinder {
         val cacheKey = "${artworkUri ?: trackUri}_$targetPx"
         val cached = artworkCache.getCached(cacheKey)
         if (cached != null && !cached.isRecycled) {
+            imageView.setTag(TAG_KEY_PENDING, null)
             imageView.scaleType = ImageView.ScaleType.CENTER_CROP
             imageView.setImageBitmap(cached)
             return
@@ -55,25 +78,40 @@ object ArtworkBinder {
 
         imageView.setImageResource(fallbackRes)
         imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        val pending = PendingTrackRequest(trackUri, artworkUri, artworkCache, targetPx)
+        imageView.setTag(TAG_KEY_PENDING, pending)
 
         if (imageView.getTag(TAG_KEY_ATTACH_LISTENER) == null) {
-            val detachListener = object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = Unit
+            val attachListener = object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    val img = v as? ImageView ?: return
+                    val req = img.getTag(TAG_KEY_PENDING) as? PendingTrackRequest ?: return
+                    if ((img.getTag(TAG_KEY_JOB) as? Job)?.isActive == true) return
+                    startDecode(img, req)
+                }
+
                 override fun onViewDetachedFromWindow(v: View) {
                     (v.getTag(TAG_KEY_JOB) as? Job)?.cancel()
                     v.setTag(TAG_KEY_JOB, null)
                 }
             }
-            imageView.addOnAttachStateChangeListener(detachListener)
-            imageView.setTag(TAG_KEY_ATTACH_LISTENER, detachListener)
+            imageView.addOnAttachStateChangeListener(attachListener)
+            imageView.setTag(TAG_KEY_ATTACH_LISTENER, attachListener)
         }
 
+        startDecode(imageView, pending)
+    }
+
+    private fun startDecode(imageView: ImageView, req: PendingTrackRequest) {
         val owner = imageView.findViewTreeLifecycleOwner() ?: return
         val job = owner.lifecycleScope.launch {
-            val bitmap = artworkCache.loadThumbnail(trackUri, artworkUri, targetPx)
-            if (bitmap != null && !bitmap.isRecycled && imageView.getTag(TAG_KEY_URI) == trackUri) {
-                imageView.scaleType = ImageView.ScaleType.CENTER_CROP
-                imageView.setImageBitmap(bitmap)
+            val bitmap = req.artworkCache.loadThumbnail(req.trackUri, req.artworkUri, req.targetPx)
+            if (imageView.getTag(TAG_KEY_URI) == req.trackUri) {
+                imageView.setTag(TAG_KEY_PENDING, null)
+                if (bitmap != null && !bitmap.isRecycled) {
+                    imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imageView.setImageBitmap(bitmap)
+                }
             }
         }
         imageView.setTag(TAG_KEY_JOB, job)

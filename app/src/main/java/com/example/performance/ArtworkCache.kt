@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import androidx.annotation.VisibleForTesting
 import com.example.core.DeviceTierHelper
 import com.example.domain.model.GamingProfile
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,9 @@ class ArtworkCache(private val context: Context) {
             return (value.allocationByteCount / 1024).coerceAtLeast(1)
         }
     }
+
+    // Bounded LRU cache of negative lookups (missing/unreadable URIs) with TTL to prevent scroll re-decode churn
+    private val negativeCache = LruCache<String, Long>(128)
 
     private val decodeSemaphore = Semaphore(2)
 
@@ -65,18 +69,23 @@ class ArtworkCache(private val context: Context) {
     ): Bitmap? {
         val cacheKey = "${albumArtUri ?: trackUri}_$targetPx"
         memoryCache.get(cacheKey)?.let { return it }
-        if (!allowArtworkDecoding) return null
+        if (!allowArtworkDecoding || isNegativelyCached(cacheKey)) return null
 
         return decodeSemaphore.withPermit {
             memoryCache.get(cacheKey)?.let { return@withPermit it }
-            if (!allowArtworkDecoding) return@withPermit null
+            if (!allowArtworkDecoding || isNegativelyCached(cacheKey)) return@withPermit null
 
             withContext(Dispatchers.IO) {
-                decodeCompactBitmap(trackUri, albumArtUri, targetPx)?.also { bmp ->
+                val bmp = decodeCompactBitmap(trackUri, albumArtUri, targetPx)
+                if (bmp != null) {
                     if (allowArtworkDecoding) {
                         memoryCache.put(cacheKey, bmp)
+                        negativeCache.remove(cacheKey)
                     }
+                } else if (allowArtworkDecoding) {
+                    markNegative(cacheKey)
                 }
+                bmp
             }
         }
     }
@@ -88,20 +97,39 @@ class ArtworkCache(private val context: Context) {
     ): Bitmap? {
         val cacheKey = "vid_${videoUri}_${targetWidthPx}x${targetHeightPx}"
         memoryCache.get(cacheKey)?.let { return it }
-        if (!allowArtworkDecoding) return null
+        if (!allowArtworkDecoding || isNegativelyCached(cacheKey)) return null
 
         return decodeSemaphore.withPermit {
             memoryCache.get(cacheKey)?.let { return@withPermit it }
-            if (!allowArtworkDecoding) return@withPermit null
+            if (!allowArtworkDecoding || isNegativelyCached(cacheKey)) return@withPermit null
 
             withContext(Dispatchers.IO) {
-                decodeVideoThumbnailBitmap(videoUri, targetWidthPx, targetHeightPx)?.also { bmp ->
+                val bmp = decodeVideoThumbnailBitmap(videoUri, targetWidthPx, targetHeightPx)
+                if (bmp != null) {
                     if (allowArtworkDecoding) {
                         memoryCache.put(cacheKey, bmp)
+                        negativeCache.remove(cacheKey)
                     }
+                } else if (allowArtworkDecoding) {
+                    markNegative(cacheKey)
                 }
+                bmp
             }
         }
+    }
+
+    private fun isNegativelyCached(key: String): Boolean {
+        val ts = negativeCache.get(key) ?: return false
+        val expired = (System.currentTimeMillis() - ts) > NEGATIVE_TTL_MS
+        if (expired) {
+            negativeCache.remove(key)
+            return false
+        }
+        return true
+    }
+
+    private fun markNegative(key: String) {
+        negativeCache.put(key, System.currentTimeMillis())
     }
 
     suspend fun extractAccentArgb(bitmap: Bitmap?): Int? {
@@ -325,19 +353,33 @@ class ArtworkCache(private val context: Context) {
             prefixes.any { prefix -> key.startsWith(prefix) }
         }
         keysToRemove.forEach { memoryCache.remove(it) }
+        val negKeys = negativeCache.snapshot().keys.filter { key ->
+            prefixes.any { prefix -> key.startsWith(prefix) }
+        }
+        negKeys.forEach { negativeCache.remove(it) }
     }
 
     fun evictVideoThumbnail(videoUri: String) {
         val prefix = "vid_${videoUri}_"
         val keysToRemove = memoryCache.snapshot().keys.filter { it.startsWith(prefix) }
         keysToRemove.forEach { memoryCache.remove(it) }
+        val negKeys = negativeCache.snapshot().keys.filter { it.startsWith(prefix) }
+        negKeys.forEach { negativeCache.remove(it) }
     }
 
     fun clearAll() {
         memoryCache.evictAll()
+        negativeCache.evictAll()
     }
 
     fun stats(): Pair<Int, Int> = memoryCache.size() to memoryCache.maxSize()
 
     fun cachedCount(): Int = memoryCache.snapshot().size
+
+    @VisibleForTesting
+    internal fun negativeCachedCount(): Int = negativeCache.snapshot().size
+
+    companion object {
+        private const val NEGATIVE_TTL_MS = 60_000L
+    }
 }

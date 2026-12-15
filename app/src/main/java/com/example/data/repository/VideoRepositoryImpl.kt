@@ -2,7 +2,6 @@ package com.example.data.repository
 
 import com.example.data.local.AuroraDao
 import com.example.data.local.VideoCollectionEntity
-import com.example.data.local.VideoCollectionItemEntity
 import com.example.data.local.VideoHistoryEntity
 import com.example.domain.model.VideoCollection
 import com.example.domain.model.VideoHistoryEntry
@@ -16,11 +15,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 class VideoRepositoryImpl(
     private val scanner: VideoMediaScanner,
@@ -32,26 +32,30 @@ class VideoRepositoryImpl(
     private val scanMutex = Mutex()
     private val _scannedVideos = MutableStateFlow<List<VideoItem>>(emptyList())
     private val _isScanning = MutableStateFlow(false)
+    private val cachedHistoryByUri = ConcurrentHashMap<String, VideoHistoryEntry>()
     override val isScanning: Flow<Boolean> = _isScanning.asStateFlow()
 
     override val history: Flow<List<VideoHistoryEntry>> = dao.observeVideoHistory()
+        .distinctUntilChanged()
         .map { list ->
-            list.map {
+            list.map { entity ->
                 VideoHistoryEntry(
-                    videoUri = it.videoUri,
-                    title = it.title,
-                    positionMs = it.positionMs,
-                    durationMs = it.durationMs,
-                    lastPlayedAtMs = it.lastPlayedAtMs,
-                    isFavorite = it.isFavorite,
-                    isCompleted = it.isCompleted
-                )
+                    videoUri = entity.videoUri,
+                    title = entity.title,
+                    positionMs = entity.positionMs,
+                    durationMs = entity.durationMs,
+                    lastPlayedAtMs = entity.lastPlayedAtMs,
+                    isFavorite = entity.isFavorite,
+                    isCompleted = entity.isCompleted
+                ).also { entry ->
+                    cachedHistoryByUri[entity.videoUri] = entry
+                }
             }
         }
 
     override val videos: Flow<List<VideoItem>> = combine(
         _scannedVideos,
-        dao.observeVideoHistory()
+        dao.observeVideoHistory().distinctUntilChanged()
     ) { scanned, histList ->
         val histMap = histList.associateBy { it.videoUri }
         scanned.map { item ->
@@ -71,10 +75,11 @@ class VideoRepositoryImpl(
 
     override val favoriteVideoUris: Flow<Set<String>> = dao.observeFavoriteVideos()
         .map { list -> list.map { it.videoUri }.toSet() }
+        .distinctUntilChanged()
 
     override val videoCollections: Flow<List<VideoCollection>> = combine(
-        dao.observeVideoCollections(),
-        dao.observeAllVideoCollectionItems(),
+        dao.observeVideoCollections().distinctUntilChanged(),
+        dao.observeAllVideoCollectionItems().distinctUntilChanged(),
         videos
     ) { cols, refs, allVideos ->
         val byUri = allVideos.associateBy { it.contentUri }
@@ -116,6 +121,9 @@ class VideoRepositoryImpl(
         }
     }
 
+    override fun getCachedHistoryForVideo(videoUri: String): VideoHistoryEntry? =
+        cachedHistoryByUri[videoUri]
+
     override suspend fun getHistoryForVideo(videoUri: String): VideoHistoryEntry? =
         withContext(Dispatchers.IO) {
             dao.getVideoHistory(videoUri)?.let {
@@ -127,7 +135,12 @@ class VideoRepositoryImpl(
                     lastPlayedAtMs = it.lastPlayedAtMs,
                     isFavorite = it.isFavorite,
                     isCompleted = it.isCompleted
-                )
+                ).also { entry ->
+                    cachedHistoryByUri[videoUri] = entry
+                }
+            } ?: run {
+                cachedHistoryByUri.remove(videoUri)
+                null
             }
         }
 
@@ -141,45 +154,71 @@ class VideoRepositoryImpl(
         val current = dao.getVideoHistory(videoUri)
         val safePos = if (isCompleted) durationMs.coerceAtLeast(0L) else positionMs.coerceAtLeast(0L)
         val effectiveDur = durationMs.coerceAtLeast(current?.durationMs ?: 0L)
-        dao.upsertVideoHistory(
-            VideoHistoryEntity(
-                videoUri = videoUri,
-                title = title.ifBlank { current?.title ?: "Vídeo" },
-                positionMs = safePos,
-                durationMs = effectiveDur,
-                lastPlayedAtMs = System.currentTimeMillis(),
-                isFavorite = current?.isFavorite ?: false,
-                isCompleted = isCompleted
-            )
+        val now = System.currentTimeMillis()
+        val entity = VideoHistoryEntity(
+            videoUri = videoUri,
+            title = title.ifBlank { current?.title ?: "Vídeo" },
+            positionMs = safePos,
+            durationMs = effectiveDur,
+            lastPlayedAtMs = now,
+            isFavorite = current?.isFavorite ?: false,
+            isCompleted = isCompleted
+        )
+        dao.upsertVideoHistory(entity)
+        cachedHistoryByUri[videoUri] = VideoHistoryEntry(
+            videoUri = entity.videoUri,
+            title = entity.title,
+            positionMs = entity.positionMs,
+            durationMs = entity.durationMs,
+            lastPlayedAtMs = entity.lastPlayedAtMs,
+            isFavorite = entity.isFavorite,
+            isCompleted = entity.isCompleted
         )
     }
 
-    override suspend fun forgetVideoProgress(videoUri: String) = withContext(Dispatchers.IO) {
-        dao.clearVideoResumeProgress(videoUri)
+    override suspend fun forgetVideoProgress(videoUri: String) {
+        withContext(Dispatchers.IO) {
+            dao.clearVideoResumeProgress(videoUri)
+            cachedHistoryByUri[videoUri]?.let { prev ->
+                cachedHistoryByUri[videoUri] = prev.copy(positionMs = 0L, isCompleted = false)
+            }
+        }
     }
 
     override suspend fun clearVideoHistory() = withContext(Dispatchers.IO) {
         dao.clearAllVideoWatchHistory()
+        cachedHistoryByUri.replaceAll { _, prev ->
+            prev.copy(positionMs = 0L, lastPlayedAtMs = 0L, isCompleted = false)
+        }
     }
 
     override suspend fun toggleFavoriteVideo(videoUri: String, title: String) = withContext(Dispatchers.IO) {
         val current = dao.getVideoHistory(videoUri)
-        dao.upsertVideoHistory(
-            VideoHistoryEntity(
-                videoUri = videoUri,
-                title = title.ifBlank { current?.title ?: "Vídeo" },
-                positionMs = current?.positionMs ?: 0L,
-                durationMs = current?.durationMs ?: 0L,
-                lastPlayedAtMs = current?.lastPlayedAtMs ?: 0L,
-                isFavorite = !(current?.isFavorite ?: false),
-                isCompleted = current?.isCompleted ?: false
-            )
+        val entity = VideoHistoryEntity(
+            videoUri = videoUri,
+            title = title.ifBlank { current?.title ?: "Vídeo" },
+            positionMs = current?.positionMs ?: 0L,
+            durationMs = current?.durationMs ?: 0L,
+            lastPlayedAtMs = current?.lastPlayedAtMs ?: 0L,
+            isFavorite = !(current?.isFavorite ?: false),
+            isCompleted = current?.isCompleted ?: false
+        )
+        dao.upsertVideoHistory(entity)
+        cachedHistoryByUri[videoUri] = VideoHistoryEntry(
+            videoUri = entity.videoUri,
+            title = entity.title,
+            positionMs = entity.positionMs,
+            durationMs = entity.durationMs,
+            lastPlayedAtMs = entity.lastPlayedAtMs,
+            isFavorite = entity.isFavorite,
+            isCompleted = entity.isCompleted
         )
     }
 
     override suspend fun removeDeletedVideo(videoUri: String) = withContext(Dispatchers.IO) {
         _scannedVideos.value = _scannedVideos.value.filterNot { it.contentUri == videoUri }
-        dao.deleteVideoHistory(videoUri)
+        cachedHistoryByUri.remove(videoUri)
+        dao.deleteVideoRecords(videoUri)
     }
 
     override suspend fun createVideoCollection(name: String): Long = withContext(Dispatchers.IO) {
@@ -192,34 +231,17 @@ class VideoRepositoryImpl(
         }
 
     override suspend fun deleteVideoCollection(collectionId: Long) = withContext(Dispatchers.IO) {
-        dao.clearVideoCollectionItems(collectionId)
-        dao.deleteVideoCollection(collectionId)
+        dao.deleteVideoCollectionAtomic(collectionId)
     }
 
     override suspend fun addVideoToCollection(collectionId: Long, videoUri: String) =
         withContext(Dispatchers.IO) {
-            val nextOrder = dao.getMaxVideoCollectionSortOrder(collectionId) + 1
-            dao.insertVideoCollectionItem(
-                VideoCollectionItemEntity(
-                    collectionId = collectionId,
-                    videoUri = videoUri,
-                    sortOrder = nextOrder
-                )
-            )
+            dao.addVideosToCollectionSafely(collectionId, listOf(videoUri))
         }
 
     override suspend fun addVideosToCollection(collectionId: Long, videoUris: Collection<String>) =
         withContext(Dispatchers.IO) {
-            if (videoUris.isEmpty()) return@withContext
-            var nextOrder = dao.getMaxVideoCollectionSortOrder(collectionId) + 1
-            val refs = videoUris.distinct().map { uri ->
-                VideoCollectionItemEntity(
-                    collectionId = collectionId,
-                    videoUri = uri,
-                    sortOrder = nextOrder++
-                )
-            }
-            dao.insertVideoCollectionItems(refs)
+            dao.addVideosToCollectionSafely(collectionId, videoUris)
         }
 
     override suspend fun removeVideoFromCollection(collectionId: Long, videoUri: String) =
@@ -229,10 +251,7 @@ class VideoRepositoryImpl(
 
     override suspend fun reorderVideoCollectionItem(collectionId: Long, fromIndex: Int, toIndex: Int) =
         withContext(Dispatchers.IO) {
-            val refs = dao.observeAllVideoCollectionItems().first()
-                .filter { it.collectionId == collectionId }
-                .sortedBy { it.sortOrder }
-                .toMutableList()
+            val refs = dao.getVideoCollectionItems(collectionId).toMutableList()
             if (fromIndex !in refs.indices || toIndex !in refs.indices || fromIndex == toIndex) {
                 return@withContext
             }

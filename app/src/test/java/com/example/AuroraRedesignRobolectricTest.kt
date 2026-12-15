@@ -418,7 +418,7 @@ class AuroraRedesignRobolectricTest {
         ShadowLooper.idleMainLooper()
         val aboutCat = activity.supportFragmentManager.findFragmentById(R.id.fragment_container) as SettingsCategoryFragment
         val aboutText = aboutCat.requireView().findViewById<TextView>(R.id.settings_about_hardware).text.toString()
-        assertTrue(aboutText.contains("Aurora Music Player 1.0.0"))
+        assertTrue(aboutText.contains("AURORA 1.0.0"))
 
         // Back -> open Performance category & clear artwork cache
         activity.navigateBack()
@@ -1765,8 +1765,8 @@ class AuroraRedesignRobolectricTest {
         }
 
         // 1. Rebrand & custom icon drawable checks
-        assertEquals("Aurora Music Player", activity.getString(R.string.app_name))
-        assertNotNull(ContextCompat.getDrawable(activity, R.drawable.ic_aurora_music_logo_1797002724581))
+        assertEquals("AURORA", activity.getString(R.string.app_name))
+        assertNotNull(ContextCompat.getDrawable(activity, R.drawable.ic_aurora_launcher_art))
         assertNotNull(ContextCompat.getDrawable(activity, R.mipmap.ic_launcher))
         assertNotNull(ContextCompat.getDrawable(activity, R.mipmap.ic_launcher_round))
 
@@ -1777,7 +1777,7 @@ class AuroraRedesignRobolectricTest {
         val splashOverlay = activity.findViewById<View>(R.id.splash_overlay)
         val cosmicCanvas = activity.findViewById<com.example.ui.splash.AuroraCosmicSplashView>(R.id.splash_cosmic_canvas)
         assertNotNull(cosmicCanvas)
-        assertEquals("AURORA MUSIC PLAYER", activity.findViewById<TextView>(R.id.splash_title).text.toString())
+        assertEquals("AURORA", activity.findViewById<TextView>(R.id.splash_title).text.toString())
 
         val testSplash = com.example.ui.splash.AuroraSplashController()
         testSplash.start(

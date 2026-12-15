@@ -51,7 +51,7 @@
                     android:ellipsize="end"
                     android:fontFamily="@font/plus_jakarta_sans"
                     android:maxLines="1"
-                    android:text="Estudio Liquid Glass · Aurora Music Player"
+                    android:text="Estudio Liquid Glass · AURORA"
                     android:textColor="?attr/auroraColorTextSecondary"
                     android:textSize="11.5sp" />
             </LinearLayout>
@@ -117,7 +117,7 @@
                     android:background="@drawable/bg_artwork_frame"
                     android:contentDescription="@null"
                     android:scaleType="centerCrop"
-                    android:src="@drawable/ic_aurora_music_logo_1797002724581"
+                    android:src="@drawable/ic_aurora_launcher_art"
                     app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
 
                 <LinearLayout

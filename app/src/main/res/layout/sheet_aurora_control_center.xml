@@ -36,15 +36,33 @@
                 android:src="@drawable/ic_control_center"
                 app:tint="?attr/auroraColorAccent" />
 
-            <TextView
-                style="@style/AuroraDisplayTitle"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:letterSpacing="0.06"
-                android:text="CENTRO DE CONTROL"
-                android:textSize="14sp" />
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/AuroraDisplayTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:letterSpacing="0.06"
+                    android:maxLines="1"
+                    android:text="CENTRO DE CONTROL · AURORA"
+                    android:textSize="13.5sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:maxLines="1"
+                    android:text="Panel interno Liquid Glass"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
 
             <com.example.ui.glass.GlassIconButton
                 android:id="@+id/cc_btn_close"
@@ -110,7 +128,7 @@
 
                 <com.example.ui.glass.GlassIconButton
                     android:id="@+id/cc_btn_prev"
-                    android:layout_width="44dp"
+                    android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="Anterior"
                     android:src="@drawable/ic_prev" />
@@ -119,13 +137,13 @@
                     android:id="@+id/cc_btn_play_pause"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:layout_marginHorizontal="4dp"
+                    android:layout_marginHorizontal="2dp"
                     android:contentDescription="Reproducir o pausar"
                     android:src="@drawable/ic_play" />
 
                 <com.example.ui.glass.GlassIconButton
                     android:id="@+id/cc_btn_next"
-                    android:layout_width="44dp"
+                    android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="Siguiente"
                     android:src="@drawable/ic_next" />
@@ -264,7 +282,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="Volumen Aurora"
+                    android:text="Volumen AURORA"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 

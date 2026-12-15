@@ -23,9 +23,9 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
     @Test
-    fun `app name matches Aurora Music Player`() {
+    fun `app name matches AURORA`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("Aurora Music Player", context.getString(R.string.app_name))
+        assertEquals("AURORA", context.getString(R.string.app_name))
     }
 
     @Test

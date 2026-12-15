@@ -142,7 +142,7 @@
                     android:ellipsize="end"
                     android:fontFamily="@font/plus_jakarta_sans"
                     android:maxLines="1"
-                    android:text="Aurora Music Player"
+                    android:text="AURORA"
                     android:textColor="?attr/auroraColorTextSecondary"
                     android:textSize="13sp" />
             </LinearLayout>

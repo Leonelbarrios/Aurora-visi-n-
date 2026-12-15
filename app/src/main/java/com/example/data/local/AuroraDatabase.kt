@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -24,7 +26,19 @@ data class PlaylistEntity(
 
 @Entity(
     tableName = "playlist_tracks",
-    primaryKeys = ["playlistId", "trackUri"]
+    primaryKeys = ["playlistId", "trackUri"],
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["playlistId"], name = "index_playlist_tracks_playlistId"),
+        Index(value = ["trackUri"], name = "index_playlist_tracks_trackUri")
+    ]
 )
 data class PlaylistTrackCrossRef(
     val playlistId: Long,
@@ -60,7 +74,19 @@ data class VideoCollectionEntity(
 
 @Entity(
     tableName = "video_collection_items",
-    primaryKeys = ["collectionId", "videoUri"]
+    primaryKeys = ["collectionId", "videoUri"],
+    foreignKeys = [
+        ForeignKey(
+            entity = VideoCollectionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["collectionId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["collectionId"], name = "index_video_collection_items_collectionId"),
+        Index(value = ["videoUri"], name = "index_video_collection_items_videoUri")
+    ]
 )
 data class VideoCollectionItemEntity(
     val collectionId: Long,
@@ -86,8 +112,20 @@ interface AuroraDao {
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun clearPlaylistTracks(playlistId: Long)
 
+    @Transaction
+    suspend fun deletePlaylistAtomic(playlistId: Long) {
+        clearPlaylistTracks(playlistId)
+        deletePlaylist(playlistId)
+    }
+
     @Query("SELECT * FROM playlist_tracks ORDER BY sortOrder ASC")
     fun observeAllPlaylistRefs(): Flow<List<PlaylistTrackCrossRef>>
+
+    @Query("SELECT * FROM playlist_tracks WHERE playlistId = :playlistId ORDER BY sortOrder ASC")
+    suspend fun getPlaylistRefs(playlistId: Long): List<PlaylistTrackCrossRef>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM playlist_tracks WHERE playlistId = :playlistId AND trackUri = :trackUri)")
+    suspend fun hasPlaylistTrack(playlistId: Long, trackUri: String): Boolean
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun getMaxSortOrder(playlistId: Long): Int
@@ -97,6 +135,19 @@ interface AuroraDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylistTracks(refs: List<PlaylistTrackCrossRef>)
+
+    @Transaction
+    suspend fun addTrackToPlaylistSafely(playlistId: Long, trackUri: String) {
+        if (hasPlaylistTrack(playlistId, trackUri)) return
+        val nextOrder = getMaxSortOrder(playlistId) + 1
+        insertPlaylistTrack(
+            PlaylistTrackCrossRef(
+                playlistId = playlistId,
+                trackUri = trackUri,
+                sortOrder = nextOrder
+            )
+        )
+    }
 
     @Transaction
     suspend fun replacePlaylistOrder(playlistId: Long, reindexed: List<PlaylistTrackCrossRef>) {
@@ -141,6 +192,15 @@ interface AuroraDao {
     @Query("DELETE FROM video_history WHERE videoUri = :videoUri")
     suspend fun deleteVideoHistory(videoUri: String)
 
+    @Query("DELETE FROM video_collection_items WHERE videoUri = :videoUri")
+    suspend fun removeVideoFromAllCollections(videoUri: String)
+
+    @Transaction
+    suspend fun deleteVideoRecords(videoUri: String) {
+        deleteVideoHistory(videoUri)
+        removeVideoFromAllCollections(videoUri)
+    }
+
     // --- Video Collections ---
     @Query("SELECT * FROM video_collections ORDER BY createdAtMs DESC")
     fun observeVideoCollections(): Flow<List<VideoCollectionEntity>>
@@ -157,8 +217,20 @@ interface AuroraDao {
     @Query("DELETE FROM video_collection_items WHERE collectionId = :collectionId")
     suspend fun clearVideoCollectionItems(collectionId: Long)
 
+    @Transaction
+    suspend fun deleteVideoCollectionAtomic(collectionId: Long) {
+        clearVideoCollectionItems(collectionId)
+        deleteVideoCollection(collectionId)
+    }
+
     @Query("SELECT * FROM video_collection_items ORDER BY sortOrder ASC")
     fun observeAllVideoCollectionItems(): Flow<List<VideoCollectionItemEntity>>
+
+    @Query("SELECT * FROM video_collection_items WHERE collectionId = :collectionId ORDER BY sortOrder ASC")
+    suspend fun getVideoCollectionItems(collectionId: Long): List<VideoCollectionItemEntity>
+
+    @Query("SELECT videoUri FROM video_collection_items WHERE collectionId = :collectionId")
+    suspend fun getVideoCollectionUris(collectionId: Long): List<String>
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM video_collection_items WHERE collectionId = :collectionId")
     suspend fun getMaxVideoCollectionSortOrder(collectionId: Long): Int
@@ -168,6 +240,27 @@ interface AuroraDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVideoCollectionItems(refs: List<VideoCollectionItemEntity>)
+
+    @Transaction
+    suspend fun addVideosToCollectionSafely(collectionId: Long, videoUris: Collection<String>) {
+        if (videoUris.isEmpty()) return
+        val existing = getVideoCollectionUris(collectionId).toHashSet()
+        var nextOrder = getMaxVideoCollectionSortOrder(collectionId) + 1
+        val refs = videoUris.asSequence()
+            .distinct()
+            .filter { it.isNotBlank() && it !in existing }
+            .map { uri ->
+                VideoCollectionItemEntity(
+                    collectionId = collectionId,
+                    videoUri = uri,
+                    sortOrder = nextOrder++
+                )
+            }
+            .toList()
+        if (refs.isNotEmpty()) {
+            insertVideoCollectionItems(refs)
+        }
+    }
 
     @Transaction
     suspend fun replaceVideoCollectionOrder(collectionId: Long, reindexed: List<VideoCollectionItemEntity>) {
@@ -188,7 +281,7 @@ interface AuroraDao {
         VideoCollectionEntity::class,
         VideoCollectionItemEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AuroraDatabase : RoomDatabase() {
@@ -242,6 +335,68 @@ abstract class AuroraDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Non-destructive rebuild of playlist_tracks with FK cascade & indices while pruning dangling refs
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `playlist_tracks_new` (
+                        `playlistId` INTEGER NOT NULL,
+                        `trackUri` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        PRIMARY KEY(`playlistId`, `trackUri`),
+                        FOREIGN KEY(`playlistId`) REFERENCES `playlists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `playlist_tracks_new` (`playlistId`, `trackUri`, `sortOrder`)
+                    SELECT pt.`playlistId`, pt.`trackUri`, pt.`sortOrder`
+                    FROM `playlist_tracks` pt
+                    INNER JOIN `playlists` p ON p.`id` = pt.`playlistId`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `playlist_tracks`")
+                db.execSQL("ALTER TABLE `playlist_tracks_new` RENAME TO `playlist_tracks`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_playlist_tracks_playlistId` ON `playlist_tracks` (`playlistId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_playlist_tracks_trackUri` ON `playlist_tracks` (`trackUri`)"
+                )
+
+                // Non-destructive rebuild of video_collection_items with FK cascade & indices while pruning dangling refs
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `video_collection_items_new` (
+                        `collectionId` INTEGER NOT NULL,
+                        `videoUri` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        PRIMARY KEY(`collectionId`, `videoUri`),
+                        FOREIGN KEY(`collectionId`) REFERENCES `video_collections`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `video_collection_items_new` (`collectionId`, `videoUri`, `sortOrder`)
+                    SELECT vci.`collectionId`, vci.`videoUri`, vci.`sortOrder`
+                    FROM `video_collection_items` vci
+                    INNER JOIN `video_collections` vc ON vc.`id` = vci.`collectionId`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `video_collection_items`")
+                db.execSQL("ALTER TABLE `video_collection_items_new` RENAME TO `video_collection_items`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_video_collection_items_collectionId` ON `video_collection_items` (`collectionId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_video_collection_items_videoUri` ON `video_collection_items` (`videoUri`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AuroraDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -249,7 +404,7 @@ abstract class AuroraDatabase : RoomDatabase() {
                     AuroraDatabase::class.java,
                     "aurora_music.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

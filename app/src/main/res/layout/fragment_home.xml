@@ -29,7 +29,7 @@
                 android:layout_marginEnd="8dp"
                 android:contentDescription="@string/app_name"
                 android:scaleType="centerCrop"
-                android:src="@drawable/ic_aurora_music_logo_1797002724581"
+                android:src="@drawable/ic_aurora_launcher_art"
                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
 
             <TextView
@@ -38,11 +38,11 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:letterSpacing="0.08"
+                android:letterSpacing="0.1"
                 android:maxLines="1"
-                android:text="AURORA MUSIC"
+                android:text="AURORA"
                 android:textColor="?attr/auroraColorAccent"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
             <com.example.ui.glass.GlassChip
                 android:id="@+id/home_gaming_badge"
@@ -56,7 +56,7 @@
                 android:id="@+id/btn_home_control_center"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:contentDescription="Abrir Centro de Control Aurora"
+                android:contentDescription="Abrir Centro de Control interno de AURORA"
                 android:src="@drawable/ic_control_center" />
 
             <com.example.ui.glass.GlassIconButton

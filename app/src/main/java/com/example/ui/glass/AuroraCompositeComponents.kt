@@ -171,6 +171,7 @@ class AuroraArtworkView @JvmOverloads constructor(
     ) {
         val uniqueCandidates = tracks.distinctBy { it.artworkUri ?: it.contentUri }.take(4)
         if (!allowArtwork || uniqueCandidates.size < 2) {
+            collageCells.forEach { ArtworkBinder.clear(it) }
             val first = uniqueCandidates.firstOrNull()
             bindSingle(
                 trackUri = first?.contentUri,
@@ -183,6 +184,7 @@ class AuroraArtworkView @JvmOverloads constructor(
             return
         }
 
+        ArtworkBinder.clear(singleImage, emptyFallbackRes)
         singleImage.visibility = View.GONE
         collageContainer.visibility = View.VISIBLE
         collageContainer.clipToOutline = true
@@ -201,15 +203,7 @@ class AuroraArtworkView @JvmOverloads constructor(
                     fallbackRes = R.drawable.ic_music_note
                 )
             } else {
-                ArtworkBinder.bind(
-                    imageView = cell,
-                    trackUri = null,
-                    artworkUri = null,
-                    artworkCache = artworkCache,
-                    allowArtwork = false,
-                    targetPx = 96,
-                    fallbackRes = R.drawable.ic_music_note
-                )
+                ArtworkBinder.clear(cell)
             }
         }
     }
@@ -222,6 +216,7 @@ class AuroraArtworkView @JvmOverloads constructor(
     ) {
         val candidates = videos.distinctBy { it.contentUri }.take(4)
         if (!allowArtwork || candidates.size < 2) {
+            collageCells.forEach { VideoArtworkBinder.clear(it, emptyFallbackRes) }
             val first = candidates.firstOrNull()
             collageContainer.visibility = View.GONE
             singleImage.visibility = View.VISIBLE
@@ -237,6 +232,7 @@ class AuroraArtworkView @JvmOverloads constructor(
             return
         }
 
+        VideoArtworkBinder.clear(singleImage, emptyFallbackRes)
         singleImage.visibility = View.GONE
         collageContainer.visibility = View.VISIBLE
         collageContainer.clipToOutline = true
@@ -244,15 +240,19 @@ class AuroraArtworkView @JvmOverloads constructor(
         for (i in 0 until 4) {
             val cell = collageCells[i]
             val candidate = candidates.getOrNull(i)
-            VideoArtworkBinder.bind(
-                imageView = cell,
-                videoUri = candidate?.contentUri,
-                artworkCache = artworkCache,
-                allowArtwork = candidate != null,
-                targetWidthPx = 96,
-                targetHeightPx = 96,
-                fallbackRes = emptyFallbackRes
-            )
+            if (candidate != null) {
+                VideoArtworkBinder.bind(
+                    imageView = cell,
+                    videoUri = candidate.contentUri,
+                    artworkCache = artworkCache,
+                    allowArtwork = true,
+                    targetWidthPx = 96,
+                    targetHeightPx = 96,
+                    fallbackRes = emptyFallbackRes
+                )
+            } else {
+                VideoArtworkBinder.clear(cell, emptyFallbackRes)
+            }
         }
     }
 

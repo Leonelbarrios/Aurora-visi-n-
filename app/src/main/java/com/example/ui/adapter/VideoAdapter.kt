@@ -38,7 +38,7 @@ class VideoAdapter(
         set(value) {
             if (field != value) {
                 field = value
-                notifyDataSetChanged()
+                if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
             }
         }
 

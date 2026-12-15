@@ -95,7 +95,7 @@ class SettingsFragment : Fragment() {
         }
 
         val hw = DeviceTierHelper.inspect(requireContext())
-        binding.summaryAbout.text = "Aurora Music Player 1.0.0 · RAM ${hw.totalRamMb} MB"
+        binding.summaryAbout.text = "AURORA 1.0.0 · RAM ${hw.totalRamMb} MB"
 
         viewModel.refreshMemoryTelemetry()
         observeSummaries()

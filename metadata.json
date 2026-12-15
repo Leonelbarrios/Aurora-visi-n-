@@ -1,6 +1,6 @@
 {
-  "name": "Aurora Music Player",
-  "description": "Offline Android music & video player (Aurora Music Player) with iOS 26 Liquid Glass UI, complete customization studio, cosmic Aurora Borealis splash, Media3 ExoPlayer, and Aurora Gaming Mode.",
+  "name": "AURORA",
+  "description": "Offline Android music & video player (AURORA) with iOS 26 Liquid Glass UI, complete customization studio, cosmic Aurora Borealis splash, Media3 ExoPlayer, real system media notification, and Aurora Gaming Mode.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

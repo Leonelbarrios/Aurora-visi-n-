@@ -965,7 +965,7 @@
                         style="@style/AuroraBodyText"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Acerca de Aurora"
+                        android:text="Acerca de AURORA"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
 
@@ -974,7 +974,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/plus_jakarta_sans"
-                        android:text="Aurora Music Player 1.0.0 — Ultra Light Edition"
+                        android:text="AURORA 1.0.0 — Ultra Light Edition"
                         android:textColor="?attr/auroraColorTextSecondary"
                         android:textSize="12sp" />
                 </LinearLayout>
