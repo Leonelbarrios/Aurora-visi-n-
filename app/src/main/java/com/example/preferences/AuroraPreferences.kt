@@ -2,6 +2,7 @@ package com.example.preferences
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -25,9 +26,12 @@ import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.domain.model.ThemePreference
 import com.example.domain.model.VideoOrientationMode
 import com.example.domain.model.VisualQuality
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class AuroraPrefsSnapshot(
     val themePreference: ThemePreference = ThemePreference.DARK,
@@ -37,6 +41,10 @@ data class AuroraPrefsSnapshot(
     val shuffleEnabled: Boolean = false,
     val repeatMode: AuroraRepeatMode = AuroraRepeatMode.OFF,
     val lastTrackUri: String? = null,
+    val lastTrackTitle: String? = null,
+    val lastTrackArtist: String? = null,
+    val lastTrackAlbum: String? = null,
+    val lastTrackArtworkUri: String? = null,
     val lastPositionMs: Long = 0L,
     val eqEnabled: Boolean = false,
     val eqPresetId: String = "flat",
@@ -90,6 +98,10 @@ class AuroraPreferences(private val context: Context) {
         val SHUFFLE = booleanPreferencesKey("shuffle_enabled")
         val REPEAT_MODE = stringPreferencesKey("repeat_mode")
         val LAST_TRACK_URI = stringPreferencesKey("last_track_uri")
+        val LAST_TRACK_TITLE = stringPreferencesKey("last_track_title")
+        val LAST_TRACK_ARTIST = stringPreferencesKey("last_track_artist")
+        val LAST_TRACK_ALBUM = stringPreferencesKey("last_track_album")
+        val LAST_TRACK_ARTWORK_URI = stringPreferencesKey("last_track_artwork_uri")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET_ID = stringPreferencesKey("eq_preset_id")
@@ -137,8 +149,11 @@ class AuroraPreferences(private val context: Context) {
         }
     }
 
-    val prefsFlow: Flow<AuroraPrefsSnapshot> = dataStore.data.map { prefs ->
-        AuroraPrefsSnapshot(
+    @Volatile
+    private var latestSnapshot: AuroraPrefsSnapshot? = null
+
+    private fun mapPreferences(prefs: Preferences): AuroraPrefsSnapshot {
+        return AuroraPrefsSnapshot(
             themePreference = prefs[Keys.THEME]?.let { runCatching { ThemePreference.valueOf(it) }.getOrNull() }
                 ?: ThemePreference.DARK,
             gamingProfile = prefs[Keys.GAMING_PROFILE]?.let { runCatching { GamingProfile.valueOf(it) }.getOrNull() }
@@ -152,6 +167,10 @@ class AuroraPreferences(private val context: Context) {
             repeatMode = prefs[Keys.REPEAT_MODE]?.let { runCatching { AuroraRepeatMode.valueOf(it) }.getOrNull() }
                 ?: AuroraRepeatMode.OFF,
             lastTrackUri = prefs[Keys.LAST_TRACK_URI],
+            lastTrackTitle = prefs[Keys.LAST_TRACK_TITLE],
+            lastTrackArtist = prefs[Keys.LAST_TRACK_ARTIST],
+            lastTrackAlbum = prefs[Keys.LAST_TRACK_ALBUM],
+            lastTrackArtworkUri = prefs[Keys.LAST_TRACK_ARTWORK_URI],
             lastPositionMs = prefs[Keys.LAST_POSITION_MS] ?: 0L,
             eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
             eqPresetId = prefs[Keys.EQ_PRESET_ID] ?: "flat",
@@ -203,54 +222,72 @@ class AuroraPreferences(private val context: Context) {
         )
     }
 
+    val prefsFlow: Flow<AuroraPrefsSnapshot> = dataStore.data.map { prefs ->
+        mapPreferences(prefs).also { latestSnapshot = it }
+    }
+
     suspend fun getSnapshot(): AuroraPrefsSnapshot = prefsFlow.first()
 
+    fun getInitialSnapshotBlocking(): AuroraPrefsSnapshot {
+        latestSnapshot?.let { return it }
+        val loaded = runBlocking(Dispatchers.IO) {
+            withTimeoutOrNull(500L) { prefsFlow.first() }
+        } ?: AuroraPrefsSnapshot(visualQuality = defaultVisualQuality)
+        latestSnapshot = loaded
+        return loaded
+    }
+
+    private suspend inline fun editPrefs(crossinline transform: (MutablePreferences) -> Unit) {
+        val updated = dataStore.edit { transform(it) }
+        latestSnapshot = mapPreferences(updated)
+    }
+
     suspend fun setUiBrightness(brightness: Float) {
-        dataStore.edit { it[Keys.UI_BRIGHTNESS] = brightness.coerceIn(0.6f, 1f) }
+        editPrefs { it[Keys.UI_BRIGHTNESS] = brightness.coerceIn(0.6f, 1f) }
     }
 
     suspend fun setThemePreference(theme: ThemePreference) {
-        dataStore.edit { it[Keys.THEME] = theme.name }
+        editPrefs { it[Keys.THEME] = theme.name }
     }
 
     suspend fun setAccentStyle(accent: AuroraAccentStyle) {
-        dataStore.edit { it[Keys.ACCENT_STYLE] = accent.name }
+        editPrefs { it[Keys.ACCENT_STYLE] = accent.name }
     }
 
     suspend fun setBackdropStyle(backdrop: AuroraBackdropStyle) {
-        dataStore.edit { it[Keys.BACKDROP_STYLE] = backdrop.name }
+        editPrefs { it[Keys.BACKDROP_STYLE] = backdrop.name }
     }
 
     suspend fun setGlassSurfaceAlpha(alpha: Float) {
-        dataStore.edit { it[Keys.GLASS_ALPHA] = alpha.coerceIn(0.55f, 1.0f) }
+        editPrefs { it[Keys.GLASS_ALPHA] = alpha.coerceIn(0.55f, 1.0f) }
     }
 
     suspend fun setCornerStyle(corner: AuroraCornerStyle) {
-        dataStore.edit { it[Keys.CORNER_STYLE] = corner.name }
+        editPrefs { it[Keys.CORNER_STYLE] = corner.name }
     }
 
     suspend fun setUiDensity(density: AuroraUiDensity) {
-        dataStore.edit { it[Keys.UI_DENSITY] = density.name }
+        editPrefs { it[Keys.UI_DENSITY] = density.name }
     }
 
     suspend fun setArtworkStyle(style: NowPlayingArtworkStyle) {
-        dataStore.edit { it[Keys.ARTWORK_STYLE] = style.name }
+        editPrefs { it[Keys.ARTWORK_STYLE] = style.name }
     }
 
     suspend fun setSplashStyle(style: AuroraSplashStyle) {
-        dataStore.edit { it[Keys.SPLASH_STYLE] = style.name }
+        editPrefs { it[Keys.SPLASH_STYLE] = style.name }
     }
 
     suspend fun setNavLabelsVisible(visible: Boolean) {
-        dataStore.edit { it[Keys.NAV_LABELS_VISIBLE] = visible }
+        editPrefs { it[Keys.NAV_LABELS_VISIBLE] = visible }
     }
 
     suspend fun setMiniArtworkVisible(visible: Boolean) {
-        dataStore.edit { it[Keys.MINI_ARTWORK_VISIBLE] = visible }
+        editPrefs { it[Keys.MINI_ARTWORK_VISIBLE] = visible }
     }
 
     suspend fun setSpecularBordersEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.SPECULAR_BORDERS] = enabled }
+        editPrefs { it[Keys.SPECULAR_BORDERS] = enabled }
     }
 
     suspend fun applyPersonalizationPreset(
@@ -263,7 +300,7 @@ class AuroraPreferences(private val context: Context) {
         artworkStyle: NowPlayingArtworkStyle,
         splashStyle: AuroraSplashStyle
     ) {
-        dataStore.edit {
+        editPrefs {
             it[Keys.THEME] = theme.name
             it[Keys.ACCENT_STYLE] = accent.name
             it[Keys.BACKDROP_STYLE] = backdrop.name
@@ -276,7 +313,7 @@ class AuroraPreferences(private val context: Context) {
     }
 
     suspend fun resetPersonalizationDefaults() {
-        dataStore.edit {
+        editPrefs {
             it[Keys.THEME] = ThemePreference.DARK.name
             it[Keys.ACCENT_STYLE] = AuroraAccentStyle.CYAN.name
             it[Keys.BACKDROP_STYLE] = AuroraBackdropStyle.AURORA_GLOW.name
@@ -293,47 +330,66 @@ class AuroraPreferences(private val context: Context) {
     }
 
     suspend fun setAudioPlaybackSpeed(speed: Float) {
-        dataStore.edit { it[Keys.AUDIO_SPEED] = speed.coerceIn(0.75f, 2.0f) }
+        editPrefs { it[Keys.AUDIO_SPEED] = speed.coerceIn(0.75f, 2.0f) }
     }
 
     suspend fun setSkipSilenceEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.SKIP_SILENCE] = enabled }
+        editPrefs { it[Keys.SKIP_SILENCE] = enabled }
     }
 
     suspend fun setAutoResumeOnStart(enabled: Boolean) {
-        dataStore.edit { it[Keys.AUTO_RESUME_START] = enabled }
+        editPrefs { it[Keys.AUTO_RESUME_START] = enabled }
     }
 
     suspend fun setGamingProfile(profile: GamingProfile) {
-        dataStore.edit { it[Keys.GAMING_PROFILE] = profile.name }
+        editPrefs { it[Keys.GAMING_PROFILE] = profile.name }
     }
 
     suspend fun setVisualQuality(quality: VisualQuality) {
-        dataStore.edit { it[Keys.VISUAL_QUALITY] = quality.name }
+        editPrefs { it[Keys.VISUAL_QUALITY] = quality.name }
     }
 
     suspend fun setInterruptionPolicy(policy: InterruptionPolicy) {
-        dataStore.edit { it[Keys.INTERRUPTION_POLICY] = policy.name }
+        editPrefs { it[Keys.INTERRUPTION_POLICY] = policy.name }
     }
 
     suspend fun setPlaybackModes(shuffle: Boolean, repeatMode: AuroraRepeatMode) {
-        dataStore.edit {
+        editPrefs {
             it[Keys.SHUFFLE] = shuffle
             it[Keys.REPEAT_MODE] = repeatMode.name
         }
     }
 
-    suspend fun saveLastPlayback(uri: String?, positionMs: Long) {
-        dataStore.edit {
+    suspend fun saveLastPlayback(
+        uri: String?,
+        positionMs: Long,
+        title: String? = null,
+        artist: String? = null,
+        album: String? = null,
+        artworkUri: String? = null
+    ) {
+        editPrefs {
             if (uri != null) {
                 it[Keys.LAST_TRACK_URI] = uri
+            }
+            if (!title.isNullOrBlank()) {
+                it[Keys.LAST_TRACK_TITLE] = title
+            }
+            if (!artist.isNullOrBlank()) {
+                it[Keys.LAST_TRACK_ARTIST] = artist
+            }
+            if (!album.isNullOrBlank()) {
+                it[Keys.LAST_TRACK_ALBUM] = album
+            }
+            if (!artworkUri.isNullOrBlank()) {
+                it[Keys.LAST_TRACK_ARTWORK_URI] = artworkUri
             }
             it[Keys.LAST_POSITION_MS] = positionMs.coerceAtLeast(0L)
         }
     }
 
     suspend fun setPlayerVolume(volume: Float) {
-        dataStore.edit { it[Keys.PLAYER_VOLUME] = volume.coerceIn(0f, 1f) }
+        editPrefs { it[Keys.PLAYER_VOLUME] = volume.coerceIn(0f, 1f) }
     }
 
     suspend fun saveEqualizer(
@@ -344,7 +400,7 @@ class AuroraPreferences(private val context: Context) {
         virtualizerStrength: Int,
         balance: Float
     ) {
-        dataStore.edit {
+        editPrefs {
             it[Keys.EQ_ENABLED] = enabled
             it[Keys.EQ_PRESET_ID] = presetId
             it[Keys.EQ_BANDS] = bandsMb.joinToString(",")
@@ -355,72 +411,72 @@ class AuroraPreferences(private val context: Context) {
     }
 
     suspend fun addSafFolder(uriString: String) {
-        dataStore.edit {
+        editPrefs {
             val current = it[Keys.SAF_FOLDERS] ?: emptySet()
             it[Keys.SAF_FOLDERS] = current + uriString
         }
     }
 
     suspend fun removeSafFolder(uriString: String) {
-        dataStore.edit {
+        editPrefs {
             val current = it[Keys.SAF_FOLDERS] ?: emptySet()
             it[Keys.SAF_FOLDERS] = current - uriString
         }
     }
 
     suspend fun setLastScanTimestamp(timestampMs: Long) {
-        dataStore.edit { it[Keys.LAST_SCAN_MS] = timestampMs }
+        editPrefs { it[Keys.LAST_SCAN_MS] = timestampMs }
     }
 
     // --- Video Preferences ---
     suspend fun setVideoDefaultSpeed(speed: Float) {
-        dataStore.edit { it[Keys.VIDEO_DEFAULT_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+        editPrefs { it[Keys.VIDEO_DEFAULT_SPEED] = speed.coerceIn(0.5f, 2.0f) }
     }
 
     suspend fun setVideoSeekSeconds(seconds: Int) {
-        dataStore.edit { it[Keys.VIDEO_SEEK_SECONDS] = seconds.coerceIn(5, 30) }
+        editPrefs { it[Keys.VIDEO_SEEK_SECONDS] = seconds.coerceIn(5, 30) }
     }
 
     suspend fun setVideoGesturesEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.VIDEO_GESTURES] = enabled }
+        editPrefs { it[Keys.VIDEO_GESTURES] = enabled }
     }
 
     suspend fun setVideoOrientationMode(mode: VideoOrientationMode) {
-        dataStore.edit { it[Keys.VIDEO_ORIENTATION] = mode.name }
+        editPrefs { it[Keys.VIDEO_ORIENTATION] = mode.name }
     }
 
     suspend fun setVideoSubtitleScale(scale: Float) {
-        dataStore.edit { it[Keys.VIDEO_SUB_SCALE] = scale.coerceIn(0.75f, 1.5f) }
+        editPrefs { it[Keys.VIDEO_SUB_SCALE] = scale.coerceIn(0.75f, 1.5f) }
     }
 
     suspend fun setVideoSubtitlesEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.VIDEO_SUB_ENABLED] = enabled }
+        editPrefs { it[Keys.VIDEO_SUB_ENABLED] = enabled }
     }
 
     suspend fun setVideoResumePrompt(enabled: Boolean) {
-        dataStore.edit { it[Keys.VIDEO_RESUME_PROMPT] = enabled }
+        editPrefs { it[Keys.VIDEO_RESUME_PROMPT] = enabled }
     }
 
     suspend fun setVideoPipEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.VIDEO_PIP_ENABLED] = enabled }
+        editPrefs { it[Keys.VIDEO_PIP_ENABLED] = enabled }
     }
 
     suspend fun addVideoSafFolder(uriString: String) {
-        dataStore.edit {
+        editPrefs {
             val current = it[Keys.VIDEO_SAF_FOLDERS] ?: emptySet()
             it[Keys.VIDEO_SAF_FOLDERS] = current + uriString
         }
     }
 
     suspend fun removeVideoSafFolder(uriString: String) {
-        dataStore.edit {
+        editPrefs {
             val current = it[Keys.VIDEO_SAF_FOLDERS] ?: emptySet()
             it[Keys.VIDEO_SAF_FOLDERS] = current - uriString
         }
     }
 
     suspend fun setLastVideoScanTimestamp(timestampMs: Long) {
-        dataStore.edit { it[Keys.LAST_VIDEO_SCAN_MS] = timestampMs }
+        editPrefs { it[Keys.LAST_VIDEO_SCAN_MS] = timestampMs }
     }
 
     private fun parseBands(raw: String?): List<Int> {

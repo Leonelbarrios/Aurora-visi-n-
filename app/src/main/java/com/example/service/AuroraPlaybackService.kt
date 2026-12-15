@@ -18,6 +18,7 @@ import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
@@ -32,6 +33,7 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.example.AuroraApplication
 import com.example.MainActivity
@@ -41,6 +43,7 @@ import com.example.domain.model.GamingProfile
 import com.example.domain.model.InterruptionPolicy
 import com.example.gaming.AuroraEngineMode
 import com.example.playback.StereoBalanceAudioProcessor
+import com.example.preferences.AuroraPrefsSnapshot
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -51,7 +54,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
@@ -77,21 +82,31 @@ class AuroraPlaybackService : MediaSessionService() {
 
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+    private var playerListener: Player.Listener? = null
     private lateinit var audioManager: AudioManager
     private var focusRequest: AudioFocusRequest? = null
 
     private var interruptionPolicy: InterruptionPolicy = InterruptionPolicy.DUCK_VOLUME
     private var pausedByTransientFocusLoss: Boolean = false
+    private var playPendingDelayedFocusGain: Boolean = false
     private var duckedVolume: Boolean = false
     private var userDesiredVolume: Float = 1f
     private var delayedStopJob: Job? = null
+    private var periodicPersistJob: Job? = null
     private var latestFavoriteUris: Set<String> = emptySet()
+
+    private fun shouldRespondToFocusLoss(player: Player): Boolean {
+        return player.isPlaying ||
+            (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+    }
 
     private val afChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         val player = exoPlayer ?: return@OnAudioFocusChangeListener
+        val app = application as AuroraApplication
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 pausedByTransientFocusLoss = false
+                playPendingDelayedFocusGain = false
                 duckedVolume = false
                 player.pause()
                 delayedStopJob?.cancel()
@@ -104,29 +119,30 @@ class AuroraPlaybackService : MediaSessionService() {
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 delayedStopJob?.cancel()
+                val active = shouldRespondToFocusLoss(player)
                 when (interruptionPolicy) {
                     InterruptionPolicy.DUCK_VOLUME -> {
-                        if (player.isPlaying) {
+                        if (active) {
                             duckedVolume = true
                             player.volume = (userDesiredVolume * 0.22f).coerceIn(0.05f, 1f)
                         }
                     }
                     InterruptionPolicy.PAUSE_AND_RESUME -> {
-                        if (player.isPlaying) {
+                        if (active) {
                             pausedByTransientFocusLoss = true
                             player.pause()
                         }
                     }
                     InterruptionPolicy.PAUSE_MANUAL_RESUME -> {
                         pausedByTransientFocusLoss = false
-                        if (player.isPlaying) {
+                        if (active) {
                             player.pause()
                         }
                     }
                 }
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (player.isPlaying) {
+                if (shouldRespondToFocusLoss(player)) {
                     if (interruptionPolicy == InterruptionPolicy.PAUSE_MANUAL_RESUME) {
                         pausedByTransientFocusLoss = false
                         player.pause()
@@ -142,8 +158,12 @@ class AuroraPlaybackService : MediaSessionService() {
                     duckedVolume = false
                     player.volume = userDesiredVolume
                 }
-                if (pausedByTransientFocusLoss && interruptionPolicy == InterruptionPolicy.PAUSE_AND_RESUME) {
+                val shouldResume = playPendingDelayedFocusGain ||
+                    (pausedByTransientFocusLoss && interruptionPolicy == InterruptionPolicy.PAUSE_AND_RESUME)
+                if (shouldResume) {
+                    playPendingDelayedFocusGain = false
                     pausedByTransientFocusLoss = false
+                    app.mediaCoordinator.onMusicPlaybackStarting()
                     player.play()
                 }
             }
@@ -200,25 +220,36 @@ class AuroraPlaybackService : MediaSessionService() {
             override fun play() {
                 delayedStopJob?.cancel()
                 if (requestAudioFocus()) {
+                    playPendingDelayedFocusGain = false
                     if (duckedVolume) {
                         duckedVolume = false
                         super.setVolume(userDesiredVolume)
                     }
+                    app.mediaCoordinator.onMusicPlaybackStarting()
                     super.play()
                 }
+            }
+
+            override fun pause() {
+                playPendingDelayedFocusGain = false
+                pausedByTransientFocusLoss = false
+                super.pause()
             }
 
             override fun setPlayWhenReady(playWhenReady: Boolean) {
                 if (playWhenReady) {
                     delayedStopJob?.cancel()
                     if (requestAudioFocus()) {
+                        playPendingDelayedFocusGain = false
                         if (duckedVolume) {
                             duckedVolume = false
                             super.setVolume(userDesiredVolume)
                         }
+                        app.mediaCoordinator.onMusicPlaybackStarting()
                         super.setPlayWhenReady(true)
                     }
                 } else {
+                    playPendingDelayedFocusGain = false
                     pausedByTransientFocusLoss = false
                     super.setPlayWhenReady(false)
                 }
@@ -232,26 +263,32 @@ class AuroraPlaybackService : MediaSessionService() {
             }
         }
 
-        player.addListener(object : Player.Listener {
+        val listener = object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (audioSessionId > 0) {
+                    val isExtreme = app.gamingEngine.engineSpec.value.mode == AuroraEngineMode.GAMING_EXTREME
                     val eq = app.equalizerManager.state.value
-                    app.equalizerManager.attachToAudioSession(audioSessionId, eq)
+                    app.equalizerManager.attachToAudioSession(
+                        audioSessionId,
+                        if (isExtreme) eq.copy(enabled = false) else eq
+                    )
                 }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 refreshNotificationActions(app)
+                persistCurrentPlaybackAsync(app, player)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 refreshNotificationActions(app)
-                if (!isPlaying) {
-                    val uri = player.currentMediaItem?.mediaId
-                    val pos = player.currentPosition
-                    serviceScope.launch(Dispatchers.IO) {
-                        app.preferences.saveLastPlayback(uri, pos)
-                    }
+                if (isPlaying) {
+                    app.mediaCoordinator.onMusicPlaybackStarting()
+                    startPeriodicPositionPersist(app, player)
+                } else {
+                    periodicPersistJob?.cancel()
+                    periodicPersistJob = null
+                    persistCurrentPlaybackAsync(app, player)
                 }
             }
 
@@ -261,7 +298,9 @@ class AuroraPlaybackService : MediaSessionService() {
                     player.prepare()
                 }
             }
-        })
+        }
+        playerListener = listener
+        player.addListener(listener)
 
         val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
             .setNotificationId(NOTIFICATION_ID)
@@ -339,10 +378,7 @@ class AuroraPlaybackService : MediaSessionService() {
             val isExtreme = prefs.gamingProfile == GamingProfile.EXTREME
             interruptionPolicy = prefs.interruptionPolicy
             userDesiredVolume = prefs.playerVolume
-            stereoBalanceProcessor.setForcedBypass(isExtreme)
-            stereoBalanceProcessor.setBalance(if (isExtreme) 0f else prefs.eqBalance)
             player.volume = userDesiredVolume
-            player.skipSilenceEnabled = prefs.skipSilenceEnabled && !isExtreme
             player.setPlaybackSpeed(prefs.audioPlaybackSpeed)
             player.shuffleModeEnabled = prefs.shuffleEnabled
             player.repeatMode = when (prefs.repeatMode) {
@@ -350,19 +386,7 @@ class AuroraPlaybackService : MediaSessionService() {
                 AuroraRepeatMode.ONE -> Player.REPEAT_MODE_ONE
                 AuroraRepeatMode.ALL -> Player.REPEAT_MODE_ALL
             }
-            if (player.audioSessionId > 0) {
-                app.equalizerManager.attachToAudioSession(
-                    player.audioSessionId,
-                    app.equalizerManager.state.value.copy(
-                        enabled = prefs.eqEnabled && !isExtreme,
-                        activePresetId = prefs.eqPresetId,
-                        bandLevelsMb = prefs.eqBandLevelsMb,
-                        bassBoostStrength = prefs.eqBassStrength,
-                        virtualizerStrength = prefs.eqVirtualizerStrength,
-                        balance = prefs.eqBalance
-                    )
-                )
-            }
+            applyEngineModeToAudioPipeline(isExtreme = isExtreme, app = app, prefs = prefs, forceAttachEq = true)
             refreshNotificationActions(app)
         }
 
@@ -378,20 +402,80 @@ class AuroraPlaybackService : MediaSessionService() {
             app.gamingEngine.engineSpec
                 .map { it.mode }
                 .distinctUntilChanged()
+                .drop(1)
                 .collect { mode ->
                     val isExtreme = mode == AuroraEngineMode.GAMING_EXTREME
                     val snap = app.preferences.getSnapshot()
-                    stereoBalanceProcessor.setForcedBypass(isExtreme)
+                    applyEngineModeToAudioPipeline(isExtreme = isExtreme, app = app, prefs = snap, forceAttachEq = false)
                     if (isExtreme) {
-                        stereoBalanceProcessor.setBalance(0f)
-                        exoPlayer?.skipSilenceEnabled = false
                         app.artworkCache.clearAll()
-                    } else {
-                        stereoBalanceProcessor.setBalance(snap.eqBalance)
-                        exoPlayer?.skipSilenceEnabled = snap.skipSilenceEnabled
                     }
                     refreshNotificationActions(app)
                 }
+        }
+    }
+
+    private fun applyEngineModeToAudioPipeline(
+        isExtreme: Boolean,
+        app: AuroraApplication,
+        prefs: AuroraPrefsSnapshot,
+        forceAttachEq: Boolean
+    ) {
+        val player = exoPlayer
+        stereoBalanceProcessor.setForcedBypass(isExtreme)
+        stereoBalanceProcessor.setBalance(if (isExtreme) 0f else prefs.eqBalance)
+        player?.skipSilenceEnabled = prefs.skipSilenceEnabled && !isExtreme
+
+        val targetEq = app.equalizerManager.state.value.copy(
+            enabled = prefs.eqEnabled && !isExtreme,
+            activePresetId = prefs.eqPresetId,
+            bandLevelsMb = prefs.eqBandLevelsMb,
+            bassBoostStrength = prefs.eqBassStrength,
+            virtualizerStrength = prefs.eqVirtualizerStrength,
+            balance = prefs.eqBalance
+        )
+        val audioSessionId = player?.audioSessionId ?: 0
+        if (forceAttachEq && audioSessionId > 0) {
+            app.equalizerManager.attachToAudioSession(audioSessionId, targetEq)
+        } else {
+            app.equalizerManager.applyConfig(targetEq)
+        }
+    }
+
+    private fun startPeriodicPositionPersist(app: AuroraApplication, player: Player) {
+        periodicPersistJob?.cancel()
+        periodicPersistJob = serviceScope.launch {
+            while (isActive) {
+                delay(15_000L)
+                if (player.isPlaying) {
+                    persistCurrentPlaybackAsync(app, player)
+                } else {
+                    break
+                }
+            }
+        }
+    }
+
+    private fun persistCurrentPlaybackAsync(app: AuroraApplication, player: Player) {
+        val item = player.currentMediaItem ?: return
+        val uri = item.mediaId.takeIf { it.isNotBlank() } ?: return
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val meta = item.mediaMetadata
+        val title = meta.title?.toString()
+        val artist = meta.artist?.toString()
+        val album = meta.albumTitle?.toString()
+        val artworkUri = meta.artworkUri?.toString()
+        app.appScope.launch {
+            runCatching {
+                app.preferences.saveLastPlayback(
+                    uri = uri,
+                    positionMs = pos,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    artworkUri = artworkUri
+                )
+            }
         }
     }
 
@@ -427,21 +511,34 @@ class AuroraPlaybackService : MediaSessionService() {
         mediaSession?.setCustomLayout(buildCustomLayout(app))
     }
 
+    private fun isOwnAppController(controller: MediaSession.ControllerInfo): Boolean {
+        return controller.packageName == packageName || controller.uid == android.os.Process.myUid()
+    }
+
+    private fun isTrustedController(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean {
+        return isOwnAppController(controller) || session.isMediaNotificationController(controller)
+    }
+
     private inner class AuroraSessionCallback : MediaSession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo
         ): MediaSession.ConnectionResult {
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                .add(SessionCommand(CMD_SET_INTERRUPTION_POLICY, Bundle.EMPTY))
-                .add(SessionCommand(CMD_SET_BALANCE, Bundle.EMPTY))
-                .add(SessionCommand(CMD_SET_SKIP_SILENCE, Bundle.EMPTY))
-                .add(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
-                .add(SessionCommand(CMD_TOGGLE_GAMING, Bundle.EMPTY))
-                .add(SessionCommand(CMD_STOP_PLAYBACK, Bundle.EMPTY))
-                .build()
+            val builder = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+            if (isTrustedController(session, controller)) {
+                builder
+                    .add(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_TOGGLE_GAMING, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_STOP_PLAYBACK, Bundle.EMPTY))
+            }
+            if (isOwnAppController(controller)) {
+                builder
+                    .add(SessionCommand(CMD_SET_INTERRUPTION_POLICY, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_SET_BALANCE, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_SET_SKIP_SILENCE, Bundle.EMPTY))
+            }
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(commands)
+                .setAvailableSessionCommands(builder.build())
                 .build()
         }
 
@@ -452,7 +549,18 @@ class AuroraPlaybackService : MediaSessionService() {
             args: Bundle
         ): ListenableFuture<SessionResult> {
             val app = application as AuroraApplication
-            when (customCommand.customAction) {
+            val action = customCommand.customAction
+            val requiresOwnApp = action == CMD_SET_INTERRUPTION_POLICY ||
+                action == CMD_SET_BALANCE ||
+                action == CMD_SET_SKIP_SILENCE
+            if (requiresOwnApp && !isOwnAppController(controller)) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+            }
+            if (!isTrustedController(session, controller)) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+            }
+
+            when (action) {
                 CMD_SET_INTERRUPTION_POLICY -> {
                     val policyName = args.getString(ARG_POLICY)
                     policyName?.let {
@@ -474,7 +582,8 @@ class AuroraPlaybackService : MediaSessionService() {
                 }
                 CMD_SET_SKIP_SILENCE -> {
                     val enabled = args.getBoolean(ARG_SKIP_SILENCE, false)
-                    exoPlayer?.skipSilenceEnabled = enabled
+                    val isExtreme = app.gamingEngine.engineSpec.value.mode == AuroraEngineMode.GAMING_EXTREME
+                    exoPlayer?.skipSilenceEnabled = enabled && !isExtreme
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 CMD_TOGGLE_FAVORITE -> {
@@ -496,38 +605,17 @@ class AuroraPlaybackService : MediaSessionService() {
                         app.gamingModeController.applyProfile(nextProfile)
                         app.gamingEngine.syncFromProfile(nextProfile)
                         app.preferences.setGamingProfile(nextProfile)
-                        val isExtreme = nextProfile == GamingProfile.EXTREME
-                        stereoBalanceProcessor.setForcedBypass(isExtreme)
-                        if (isExtreme) {
-                            stereoBalanceProcessor.setBalance(0f)
-                            app.equalizerManager.applyConfig(app.equalizerManager.state.value.copy(enabled = false))
-                        } else {
-                            val saved = app.preferences.getSnapshot()
-                            stereoBalanceProcessor.setBalance(saved.eqBalance)
-                            app.equalizerManager.applyConfig(
-                                app.equalizerManager.state.value.copy(
-                                    enabled = saved.eqEnabled,
-                                    activePresetId = saved.eqPresetId,
-                                    bandLevelsMb = saved.eqBandLevelsMb,
-                                    bassBoostStrength = saved.eqBassStrength,
-                                    virtualizerStrength = saved.eqVirtualizerStrength,
-                                    balance = saved.eqBalance
-                                )
-                            )
-                        }
-                        refreshNotificationActions(app)
                     }
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 CMD_STOP_PLAYBACK -> {
                     delayedStopJob?.cancel()
+                    periodicPersistJob?.cancel()
+                    periodicPersistJob = null
                     exoPlayer?.let { player ->
-                        val uri = player.currentMediaItem?.mediaId
-                        val pos = player.currentPosition
-                        serviceScope.launch(Dispatchers.IO) {
-                            app.preferences.saveLastPlayback(uri, pos)
-                        }
+                        persistCurrentPlaybackAsync(app, player)
                         pausedByTransientFocusLoss = false
+                        playPendingDelayedFocusGain = false
                         duckedVolume = false
                         player.playWhenReady = false
                         player.pause()
@@ -551,9 +639,17 @@ class AuroraPlaybackService : MediaSessionService() {
                 val snapshot = app.preferences.getSnapshot()
                 val uri = snapshot.lastTrackUri
                 if (uri != null) {
+                    val metaBuilder = MediaMetadata.Builder()
+                    snapshot.lastTrackTitle?.let { metaBuilder.setTitle(it) }
+                    snapshot.lastTrackArtist?.let { metaBuilder.setArtist(it) }
+                    snapshot.lastTrackAlbum?.let { metaBuilder.setAlbumTitle(it) }
+                    val artUriStr = snapshot.lastTrackArtworkUri ?: uri
+                    runCatching { Uri.parse(artUriStr) }.getOrNull()?.let { metaBuilder.setArtworkUri(it) }
+
                     val item = MediaItem.Builder()
                         .setMediaId(uri)
                         .setUri(uri)
+                        .setMediaMetadata(metaBuilder.build())
                         .build()
                     future.set(
                         MediaSession.MediaItemsWithStartPosition(
@@ -586,8 +682,11 @@ class AuroraPlaybackService : MediaSessionService() {
                 .setOnAudioFocusChangeListener(afChangeListener)
                 .build()
                 .also { focusRequest = it }
-            audioManager.requestAudioFocus(req)
+            audioManager.requestAudioFocus(req).also { r ->
+                playPendingDelayedFocusGain = r == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+            }
         } else {
+            playPendingDelayedFocusGain = false
             @Suppress("DEPRECATION")
             audioManager.requestAudioFocus(
                 afChangeListener,
@@ -599,6 +698,7 @@ class AuroraPlaybackService : MediaSessionService() {
     }
 
     private fun abandonAudioFocus() {
+        playPendingDelayedFocusGain = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         } else {
@@ -635,16 +735,13 @@ class AuroraPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         val app = application as AuroraApplication
+        delayedStopJob?.cancel()
+        periodicPersistJob?.cancel()
+        periodicPersistJob = null
         exoPlayer?.let { player ->
-            val uri = player.currentMediaItem?.mediaId
-            val pos = player.currentPosition.coerceAtLeast(0L)
-            if (uri != null) {
-                kotlinx.coroutines.runBlocking(Dispatchers.IO) {
-                    kotlinx.coroutines.withTimeoutOrNull(750L) {
-                        app.preferences.saveLastPlayback(uri, pos)
-                    }
-                }
-            }
+            persistCurrentPlaybackAsync(app, player)
+            playerListener?.let { player.removeListener(it) }
+            playerListener = null
             player.release()
         }
         exoPlayer = null

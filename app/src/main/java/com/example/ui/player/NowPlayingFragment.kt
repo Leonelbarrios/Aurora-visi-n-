@@ -32,6 +32,7 @@ import com.example.ui.glass.GlassDialog
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -47,6 +48,7 @@ class NowPlayingFragment : Fragment() {
     private var lastPlaybackMetaKey: String? = null
     private var lastNonZeroVolume: Float = 1f
     private var vinylSpinAnimator: ObjectAnimator? = null
+    private var artworkJob: Job? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -511,6 +513,8 @@ class NowPlayingFragment : Fragment() {
     private fun updateArtworkAndAccent(trackUri: String?, artworkUri: String?) {
         val spec = viewModel.engineSpec.value
         if (!spec.artworkAllowed || trackUri == null) {
+            artworkJob?.cancel()
+            artworkJob = null
             lastLoadedArtKey = null
             binding.npArtwork.setImageResource(R.drawable.img_aurora_cover)
             return
@@ -519,14 +523,15 @@ class NowPlayingFragment : Fragment() {
         if (lastLoadedArtKey == key) return
         lastLoadedArtKey = key
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        artworkJob?.cancel()
+        artworkJob = viewLifecycleOwner.lifecycleScope.launch {
             val bitmap = viewModel.artworkCache.loadThumbnail(trackUri, artworkUri, 320)
-            if (_binding == null) return@launch
+            if (_binding == null || lastLoadedArtKey != key) return@launch
             if (bitmap != null && !bitmap.isRecycled) {
                 binding.npArtwork.setImageBitmap(bitmap)
                 if (spec.dynamicArtworkColors) {
                     val accent = viewModel.artworkCache.extractAccentArgb(bitmap)
-                    if (accent != null && _binding != null) {
+                    if (accent != null && _binding != null && lastLoadedArtKey == key) {
                         val canvasBase = AuroraThemeColors.resolve(
                             requireContext(),
                             R.attr.auroraColorCanvas,
@@ -592,6 +597,8 @@ class NowPlayingFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        artworkJob?.cancel()
+        artworkJob = null
         vinylSpinAnimator?.cancel()
         vinylSpinAnimator = null
         super.onDestroyView()

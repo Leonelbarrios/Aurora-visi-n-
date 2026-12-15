@@ -2,7 +2,6 @@ package com.example.playback
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
-import android.media.audiofx.Virtualizer
 import com.example.domain.model.EqualizerPreset
 import com.example.domain.model.EqualizerState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,13 +22,20 @@ object AuroraPresets {
 /**
  * Lightweight hardware-backed AudioEffect wrapper.
  * Zero DSP cost when disabled: native Equalizer / BassBoost / Virtualizer handles are released.
+ * Retains Android AudioEffect Virtualizer inside a compatibility wrapper because minSdk = 24
+ * (target Android 11 / Galaxy A10) precedes Spatializer (API 32+), which has no per-session
+ * stereo widening strength control.
  */
 class AuroraEqualizerManager {
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
-    private var virtualizer: Virtualizer? = null
+
+    @Suppress("DEPRECATION")
+    private var virtualizer: android.media.audiofx.Virtualizer? = null
+
     private var attachedSessionId: Int = 0
+    private var probedSessionId: Int = 0
 
     private var lastSupported: Boolean = false
     private var lastBassSupported: Boolean = true
@@ -47,17 +53,50 @@ class AuroraEqualizerManager {
             applyConfig(currentState)
             return
         }
-        release()
+        releaseEffectsOnly()
         attachedSessionId = audioSessionId
-        lastSupported = true
 
         if (!currentState.enabled) {
-            // Keep DSP handles unallocated until enabled
+            // Probe hardware capabilities accurately once per audio session, then release immediately
+            // so native DSP consumes 0% CPU and RAM while disabled or in Gaming Extreme.
+            if (probedSessionId != audioSessionId) {
+                probeCapabilitiesOnce(audioSessionId)
+            }
             _state.value = mergeProbedMetadata(currentState)
             return
         }
 
         initEffects(audioSessionId, currentState)
+    }
+
+    private fun probeCapabilitiesOnce(audioSessionId: Int) {
+        probedSessionId = audioSessionId
+        try {
+            val eq = Equalizer(0, audioSessionId)
+            equalizer = eq
+            val bandsCount = eq.numberOfBands.toInt().coerceAtLeast(1)
+            val range = eq.bandLevelRange
+            lastMinLevelMb = range[0].toInt()
+            lastMaxLevelMb = range[1].toInt()
+            lastBandFreqsHz = (0 until bandsCount).map { idx ->
+                eq.getCenterFreq(idx.toShort()) / 1000
+            }
+
+            val bass = runCatching { BassBoost(0, audioSessionId) }.getOrNull()
+            bassBoost = bass
+            val virt = runCatching { createPlatformVirtualizer(audioSessionId) }.getOrNull()
+            virtualizer = virt
+
+            lastSupported = true
+            lastBassSupported = bass?.strengthSupported == true
+            lastVirtSupported = isVirtualizerStrengthSupported(virt)
+        } catch (_: Throwable) {
+            lastSupported = false
+            lastBassSupported = false
+            lastVirtSupported = false
+        } finally {
+            releaseEffectsOnly()
+        }
     }
 
     private fun mergeProbedMetadata(desired: EqualizerState): EqualizerState {
@@ -107,18 +146,20 @@ class AuroraEqualizerManager {
             bassBoost = bass
 
             val virt = runCatching {
-                Virtualizer(0, audioSessionId).apply {
-                    if (strengthSupported) {
-                        setStrength(desired.virtualizerStrength.coerceIn(0, 1000).toShort())
-                    }
-                    enabled = desired.enabled && desired.virtualizerStrength > 0
+                createPlatformVirtualizer(audioSessionId).also { instance ->
+                    configurePlatformVirtualizer(
+                        virt = instance,
+                        strength = desired.virtualizerStrength,
+                        enabled = desired.enabled && desired.virtualizerStrength > 0
+                    )
                 }
             }.getOrNull()
             virtualizer = virt
 
+            probedSessionId = audioSessionId
             lastSupported = true
             lastBassSupported = bass?.strengthSupported == true
-            lastVirtSupported = virt?.strengthSupported == true
+            lastVirtSupported = isVirtualizerStrengthSupported(virt)
             lastBandFreqsHz = freqs
             lastMinLevelMb = minMb
             lastMaxLevelMb = maxMb
@@ -169,19 +210,43 @@ class AuroraEqualizerManager {
                 bb.enabled = normalized.bassBoostStrength > 0
             }
             virtualizer?.let { vt ->
-                if (vt.strengthSupported) {
-                    vt.setStrength(normalized.virtualizerStrength.coerceIn(0, 1000).toShort())
-                }
-                vt.enabled = normalized.virtualizerStrength > 0
+                configurePlatformVirtualizer(
+                    virt = vt,
+                    strength = normalized.virtualizerStrength,
+                    enabled = normalized.virtualizerStrength > 0
+                )
             }
         } catch (_: Throwable) {
             _state.value = normalized.copy(supported = false)
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun createPlatformVirtualizer(audioSessionId: Int): android.media.audiofx.Virtualizer {
+        return android.media.audiofx.Virtualizer(0, audioSessionId)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isVirtualizerStrengthSupported(virt: android.media.audiofx.Virtualizer?): Boolean {
+        return virt?.strengthSupported == true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configurePlatformVirtualizer(
+        virt: android.media.audiofx.Virtualizer,
+        strength: Int,
+        enabled: Boolean
+    ) {
+        if (virt.strengthSupported) {
+            virt.setStrength(strength.coerceIn(0, 1000).toShort())
+        }
+        virt.enabled = enabled
+    }
+
     private fun releaseEffectsOnly() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
+        @Suppress("DEPRECATION")
         runCatching { virtualizer?.release() }
         equalizer = null
         bassBoost = null
@@ -191,6 +256,7 @@ class AuroraEqualizerManager {
     fun release() {
         releaseEffectsOnly()
         attachedSessionId = 0
+        probedSessionId = 0
         lastSupported = false
     }
 }

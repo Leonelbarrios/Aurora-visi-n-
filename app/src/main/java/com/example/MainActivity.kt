@@ -32,6 +32,8 @@ import com.example.domain.model.AuroraSplashStyle
 import com.example.domain.model.ThemePreference
 import com.example.domain.model.VideoItem
 import com.example.gaming.AuroraEngineMode
+import com.example.gaming.GamingEngineSpec
+import com.example.preferences.AuroraPrefsSnapshot
 import com.example.presentation.MainViewModel
 import com.example.ui.common.AuroraHostNavigator
 import com.example.ui.common.AuroraPersonalizationRuntime
@@ -149,6 +151,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         setupInsetsAndResponsiveChrome()
         setupNavigationClicks()
         setupMiniPlayer()
+        applyVisualChrome(initialPrefs, viewModel.engineSpec.value)
 
         onBackPressedDispatcher.addCallback(this, tabBackCallback)
 
@@ -483,6 +486,31 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         }
     }
 
+    private fun applyVisualChrome(prefs: AuroraPrefsSnapshot, spec: GamingEngineSpec) {
+        binding.uiBrightnessOverlay.alpha = (1f - prefs.uiBrightness).coerceIn(0f, 0.40f)
+
+        val labelVis = if (prefs.navLabelsVisible) View.VISIBLE else View.GONE
+        binding.navHomeLabel.visibility = labelVis
+        binding.navLibraryLabel.visibility = labelVis
+        binding.navVideosLabel.visibility = labelVis
+        binding.navPlaylistsLabel.visibility = labelVis
+        binding.navSearchLabel.visibility = labelVis
+
+        binding.miniArtwork.visibility =
+            if (prefs.miniArtworkVisible && spec.artworkAllowed) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+
+        val tier = AuroraGlassTier.fromEngineMode(spec.mode)
+        binding.glassNavBar.glassTier = tier
+        binding.miniPlayerCard.glassTier = tier
+        applyRootBackdrop(spec.mode, prefs.backdropStyle)
+        binding.glassNavBar.refreshPersonalization()
+        binding.miniPlayerCard.refreshPersonalization()
+    }
+
     private fun observeAppState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -497,25 +525,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                             recreate()
                             return@collect
                         }
-                        binding.uiBrightnessOverlay.alpha = (1f - prefs.uiBrightness).coerceIn(0f, 0.40f)
-
-                        val labelVis = if (prefs.navLabelsVisible) View.VISIBLE else View.GONE
-                        binding.navHomeLabel.visibility = labelVis
-                        binding.navLibraryLabel.visibility = labelVis
-                        binding.navVideosLabel.visibility = labelVis
-                        binding.navPlaylistsLabel.visibility = labelVis
-                        binding.navSearchLabel.visibility = labelVis
-
-                        binding.miniArtwork.visibility =
-                            if (prefs.miniArtworkVisible && viewModel.engineSpec.value.artworkAllowed) {
-                                View.VISIBLE
-                            } else {
-                                View.GONE
-                            }
-
-                        applyRootBackdrop(viewModel.engineSpec.value.mode, prefs.backdropStyle)
-                        binding.glassNavBar.refreshPersonalization()
-                        binding.miniPlayerCard.refreshPersonalization()
+                        applyVisualChrome(prefs, viewModel.engineSpec.value)
                     }
                 }
 
@@ -755,5 +765,10 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         private const val STATE_CURRENT_TAB = "aurora_current_tab"
         @Volatile
         private var hasPlayedLaunchSplash = false
+
+        @androidx.annotation.VisibleForTesting
+        internal fun resetLaunchSplashForTesting() {
+            hasPlayedLaunchSplash = false
+        }
     }
 }

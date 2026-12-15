@@ -36,10 +36,23 @@ class AuroraPlaybackController(
     private val preferences: AuroraPreferences,
     private val gamingModeController: GamingModeController
 ) {
+    private data class PendingPlayRequest(
+        val tracks: List<Track>,
+        val startIndex: Int,
+        val startPositionMs: Long
+    )
+
+    private data class PendingSessionRestore(
+        val tracks: List<Track>,
+        val lastUri: String,
+        val lastPosMs: Long
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
+    private var playerListener: Player.Listener? = null
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -49,9 +62,16 @@ class AuroraPlaybackController(
     private var sleepTimerJob: Job? = null
     private var onTrackPlayedCallback: ((Track) -> Unit)? = null
     private var onMusicStartingCallback: (() -> Unit)? = null
+
     private var pendingInterruptionPolicy: InterruptionPolicy? = null
     private var pendingBalance: Float? = null
     private var pendingSkipSilence: Boolean? = null
+    private var pendingVolume: Float? = null
+    private var pendingPlaybackSpeed: Float? = null
+    private var pendingPlayRequest: PendingPlayRequest? = null
+    private var pendingSessionRestore: PendingSessionRestore? = null
+    private var pendingControllerAction: ((MediaController) -> Unit)? = null
+
     private var suppressNextTransitionStats: Boolean = false
     private var lastRecordedUri: String? = null
     private var lastRecordedAtMs: Long = 0L
@@ -66,7 +86,6 @@ class AuroraPlaybackController(
 
     fun updateTrackCatalog(tracks: List<Track>) {
         trackLookup = tracks.associateBy { it.contentUri }
-        // Reconcile current track if restored from service
         val currentId = mediaController?.currentMediaItem?.mediaId
         if (currentId != null) {
             trackLookup[currentId]?.let { matched ->
@@ -76,40 +95,137 @@ class AuroraPlaybackController(
     }
 
     fun connect() {
+        val current = mediaController
+        if (current != null && current.isConnected) return
         if (controllerFuture != null) return
+
         val sessionToken = SessionToken(
             context,
             ComponentName(context, AuroraPlaybackService::class.java)
         )
-        val future = MediaController.Builder(context, sessionToken).buildAsync()
+        val future = MediaController.Builder(context, sessionToken)
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(controller: MediaController) {
+                    handleControllerDisconnected(controller)
+                }
+            })
+            .buildAsync()
         controllerFuture = future
         future.addListener({
             val controller = runCatching { future.get() }.getOrNull()
-            if (controller != null) {
+            if (controller != null && controller.isConnected) {
+                if (controllerFuture !== future) {
+                    runCatching { controller.release() }
+                    return@addListener
+                }
                 mediaController = controller
                 attachListener(controller)
                 syncFromController(controller)
-                pendingInterruptionPolicy?.let {
-                    pendingInterruptionPolicy = null
-                    syncInterruptionPolicy(it)
+                flushPendingStateAndActions(controller)
+            } else {
+                if (controllerFuture === future) {
+                    controllerFuture = null
+                    mediaController = null
                 }
-                pendingBalance?.let {
-                    pendingBalance = null
-                    syncBalance(it)
-                }
-                pendingSkipSilence?.let {
-                    pendingSkipSilence = null
-                    syncSkipSilence(it)
-                }
+                _state.update { it.copy(isServiceConnected = false) }
             }
         }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun handleControllerDisconnected(disconnected: MediaController) {
+        pollJob?.cancel()
+        pollJob = null
+        playerListener?.let { listener ->
+            runCatching { disconnected.removeListener(listener) }
+        }
+        playerListener = null
+        if (mediaController === disconnected || controllerFuture != null) {
+            mediaController = null
+            controllerFuture = null
+        }
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                isServiceConnected = false
+            )
+        }
+    }
+
+    private fun flushPendingStateAndActions(controller: MediaController) {
+        pendingInterruptionPolicy?.let {
+            pendingInterruptionPolicy = null
+            syncInterruptionPolicy(it)
+        }
+        pendingBalance?.let {
+            pendingBalance = null
+            syncBalance(it)
+        }
+        pendingSkipSilence?.let {
+            pendingSkipSilence = null
+            syncSkipSilence(it)
+        }
+        pendingVolume?.let { vol ->
+            pendingVolume = null
+            controller.volume = vol
+        }
+        pendingPlaybackSpeed?.let { speed ->
+            pendingPlaybackSpeed = null
+            controller.setPlaybackSpeed(speed)
+        }
+
+        val deferredPlay = pendingPlayRequest
+        if (deferredPlay != null) {
+            pendingPlayRequest = null
+            pendingSessionRestore = null
+            pendingControllerAction = null
+            executePlayTracks(
+                controller = controller,
+                tracks = deferredPlay.tracks,
+                startIndex = deferredPlay.startIndex,
+                startPositionMs = deferredPlay.startPositionMs
+            )
+            return
+        }
+
+        val deferredAction = pendingControllerAction
+        if (deferredAction != null) {
+            pendingControllerAction = null
+            deferredAction.invoke(controller)
+            return
+        }
+
+        val deferredRestore = pendingSessionRestore
+        if (deferredRestore != null) {
+            pendingSessionRestore = null
+            executeRestoreSession(
+                controller = controller,
+                tracks = deferredRestore.tracks,
+                lastUri = deferredRestore.lastUri,
+                lastPosMs = deferredRestore.lastPosMs
+            )
+        }
+    }
+
+    private fun withConnectedController(action: (MediaController) -> Unit) {
+        val controller = mediaController
+        if (controller != null && controller.isConnected) {
+            action(controller)
+        } else {
+            pendingControllerAction = action
+            connect()
+        }
     }
 
     fun disconnectIfIdle() {
         pollJob?.cancel()
         pollJob = null
         val controller = mediaController
-        if (controller == null || !controller.isPlaying) {
+        if (controller == null || !controller.isConnected || !controller.isPlaying) {
+            controller?.let { c ->
+                playerListener?.let { l -> runCatching { c.removeListener(l) } }
+            }
+            playerListener = null
             controllerFuture?.let { MediaController.releaseFuture(it) }
             controllerFuture = null
             mediaController = null
@@ -120,7 +236,7 @@ class AuroraPlaybackController(
     fun onUiVisibilityChanged(visible: Boolean) {
         gamingModeController.setUiVisibility(visible)
         if (visible) {
-            mediaController?.let { syncFromController(it) }
+            mediaController?.takeIf { it.isConnected }?.let { syncFromController(it) }
             restartPositionPollerIfNeeded()
         } else {
             pollJob?.cancel()
@@ -129,7 +245,8 @@ class AuroraPlaybackController(
     }
 
     private fun attachListener(controller: MediaController) {
-        controller.addListener(object : Player.Listener {
+        playerListener?.let { old -> runCatching { controller.removeListener(old) } }
+        val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
                     onMusicStartingCallback?.invoke()
@@ -168,7 +285,14 @@ class AuroraPlaybackController(
                 if (track != null) {
                     recordTrackPlayedOnce(track)
                     scope.launch(Dispatchers.IO) {
-                        preferences.saveLastPlayback(track.contentUri, 0L)
+                        preferences.saveLastPlayback(
+                            uri = track.contentUri,
+                            positionMs = 0L,
+                            title = track.title,
+                            artist = track.artist,
+                            album = track.album,
+                            artworkUri = track.artworkUri
+                        )
                     }
                 }
             }
@@ -200,13 +324,16 @@ class AuroraPlaybackController(
                     )
                 }
             }
-        })
+        }
+        playerListener = listener
+        controller.addListener(listener)
     }
 
     private fun syncFromController(controller: MediaController) {
+        if (!controller.isConnected) return
         val count = controller.mediaItemCount
         val currentIdx = controller.currentMediaItemIndex
-        val currentQueue = (0 until count).mapNotNull { idx ->
+        val currentQueue = (0 until count).map { idx ->
             val item = controller.getMediaItemAt(idx)
             trackLookup[item.mediaId] ?: trackFromMediaItem(item)
         }
@@ -227,8 +354,8 @@ class AuroraPlaybackController(
                 durationMs = controller.duration.coerceAtLeast(activeTrack?.durationMs ?: 0L),
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatMode = repeat,
-                volume = controller.volume,
-                playbackSpeed = controller.playbackParameters.speed.coerceIn(0.75f, 2.0f),
+                volume = pendingVolume ?: controller.volume,
+                playbackSpeed = pendingPlaybackSpeed ?: controller.playbackParameters.speed.coerceIn(0.75f, 2.0f),
                 isServiceConnected = true
             )
         }
@@ -258,7 +385,7 @@ class AuroraPlaybackController(
     private fun restartPositionPollerIfNeeded() {
         pollJob?.cancel()
         val controller = mediaController ?: return
-        if (!controller.isPlaying || !gamingModeController.isUiVisible) return
+        if (!controller.isConnected || !controller.isPlaying || !gamingModeController.isUiVisible) return
 
         pollJob = scope.launch {
             while (true) {
@@ -277,37 +404,44 @@ class AuroraPlaybackController(
     fun playTracks(tracks: List<Track>, startIndex: Int = 0, startPositionMs: Long = 0L) {
         if (tracks.isEmpty()) return
         onMusicStartingCallback?.invoke()
-        connect()
+        val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        pendingSessionRestore = null
+        pendingControllerAction = null
+        _state.update { it.copy(errorMessage = null) }
+
         val controller = mediaController
+        if (controller != null && controller.isConnected) {
+            pendingPlayRequest = null
+            executePlayTracks(controller, tracks, safeIndex, startPositionMs)
+        } else {
+            pendingPlayRequest = PendingPlayRequest(tracks, safeIndex, startPositionMs)
+            connect()
+        }
+    }
+
+    private fun executePlayTracks(
+        controller: MediaController,
+        tracks: List<Track>,
+        startIndex: Int,
+        startPositionMs: Long
+    ) {
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         val mediaItems = tracks.map { it.toMediaItem() }
-
-        if (controller != null) {
-            controller.setMediaItems(mediaItems, safeIndex, startPositionMs)
-            controller.prepare()
-            controller.play()
-            recordTrackPlayedOnce(tracks[safeIndex])
-            scope.launch(Dispatchers.IO) {
-                preferences.saveLastPlayback(tracks[safeIndex].contentUri, startPositionMs)
-            }
-        } else {
-            // Defer once service connects
-            scope.launch {
-                var attempts = 0
-                while (mediaController == null && attempts < 20) {
-                    delay(50L)
-                    attempts++
-                }
-                mediaController?.let { ready ->
-                    ready.setMediaItems(mediaItems, safeIndex, startPositionMs)
-                    ready.prepare()
-                    ready.play()
-                    recordTrackPlayedOnce(tracks[safeIndex])
-                    scope.launch(Dispatchers.IO) {
-                        preferences.saveLastPlayback(tracks[safeIndex].contentUri, startPositionMs)
-                    }
-                }
-            }
+        val activeTrack = tracks[safeIndex]
+        suppressNextTransitionStats = true
+        controller.setMediaItems(mediaItems, safeIndex, startPositionMs)
+        controller.prepare()
+        controller.play()
+        recordTrackPlayedOnce(activeTrack)
+        scope.launch(Dispatchers.IO) {
+            preferences.saveLastPlayback(
+                uri = activeTrack.contentUri,
+                positionMs = startPositionMs,
+                title = activeTrack.title,
+                artist = activeTrack.artist,
+                album = activeTrack.album,
+                artworkUri = activeTrack.artworkUri
+            )
         }
     }
 
@@ -323,119 +457,151 @@ class AuroraPlaybackController(
 
     fun restoreLastSessionIfAvailable(tracks: List<Track>, lastUri: String?, lastPosMs: Long) {
         if (lastUri == null || tracks.isEmpty()) return
-        if (_state.value.currentTrack != null) return
+        if (_state.value.currentTrack != null || pendingPlayRequest != null) return
+        if (tracks.none { it.contentUri == lastUri }) return
+
+        val controller = mediaController
+        if (controller == null || !controller.isConnected) {
+            pendingSessionRestore = PendingSessionRestore(tracks, lastUri, lastPosMs)
+            connect()
+            return
+        }
+        executeRestoreSession(controller, tracks, lastUri, lastPosMs)
+    }
+
+    private fun executeRestoreSession(
+        controller: MediaController,
+        tracks: List<Track>,
+        lastUri: String,
+        lastPosMs: Long
+    ) {
+        if (_state.value.currentTrack != null || controller.mediaItemCount > 0) return
         val index = tracks.indexOfFirst { it.contentUri == lastUri }
         if (index < 0) return
-
-        val controller = mediaController ?: return
-        if (controller.mediaItemCount == 0) {
-            val mediaItems = tracks.map { it.toMediaItem() }
-            suppressNextTransitionStats = true
-            controller.setMediaItems(mediaItems, index, lastPosMs)
-            controller.prepare()
-            syncFromController(controller)
-        }
+        val mediaItems = tracks.map { it.toMediaItem() }
+        suppressNextTransitionStats = true
+        controller.setMediaItems(mediaItems, index, lastPosMs.coerceAtLeast(0L))
+        controller.prepare()
+        syncFromController(controller)
     }
 
     fun pause() {
+        pendingPlayRequest = null
         val controller = mediaController ?: return
-        if (controller.isPlaying || controller.playWhenReady) {
+        if (controller.isConnected && (controller.isPlaying || controller.playWhenReady)) {
             controller.pause()
         }
     }
 
     fun togglePlayPause() {
-        val controller = mediaController ?: return
-        if (controller.isPlaying) {
-            controller.pause()
-        } else {
-            onMusicStartingCallback?.invoke()
-            when (controller.playbackState) {
-                Player.STATE_IDLE -> {
-                    if (controller.mediaItemCount > 0) controller.prepare()
-                }
-                Player.STATE_ENDED -> {
-                    if (controller.mediaItemCount > 0) {
-                        controller.seekToDefaultPosition(0)
-                        controller.prepare()
+        withConnectedController { controller ->
+            if (controller.isPlaying) {
+                controller.pause()
+            } else {
+                onMusicStartingCallback?.invoke()
+                when (controller.playbackState) {
+                    Player.STATE_IDLE -> {
+                        if (controller.mediaItemCount > 0) controller.prepare()
                     }
+                    Player.STATE_ENDED -> {
+                        if (controller.mediaItemCount > 0) {
+                            controller.seekToDefaultPosition(0)
+                            controller.prepare()
+                        }
+                    }
+                    Player.STATE_BUFFERING, Player.STATE_READY -> Unit
                 }
+                controller.play()
+            }
+        }
+    }
+
+    fun next() {
+        withConnectedController { controller ->
+            onMusicStartingCallback?.invoke()
+            if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
+                controller.prepare()
+            }
+            if (controller.hasNextMediaItem()) {
+                controller.seekToNextMediaItem()
+            } else if (controller.mediaItemCount > 0) {
+                controller.seekToDefaultPosition(0)
             }
             controller.play()
         }
     }
 
-    fun next() {
-        val controller = mediaController ?: return
-        if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
-            controller.prepare()
-        }
-        if (controller.hasNextMediaItem()) {
-            controller.seekToNextMediaItem()
-        } else if (controller.mediaItemCount > 0) {
-            controller.seekToDefaultPosition(0)
-        }
-        controller.play()
-    }
-
     fun previous() {
-        val controller = mediaController ?: return
-        if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
-            controller.prepare()
-        }
-        if (controller.currentPosition > 3500L) {
-            controller.seekTo(0L)
-        } else if (controller.hasPreviousMediaItem()) {
-            controller.seekToPreviousMediaItem()
-            controller.play()
-        } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
-            controller.seekToDefaultPosition(controller.mediaItemCount - 1)
-            controller.play()
-        } else {
-            controller.seekTo(0L)
+        withConnectedController { controller ->
+            onMusicStartingCallback?.invoke()
+            if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
+                controller.prepare()
+            }
+            if (controller.currentPosition > 3500L) {
+                controller.seekTo(0L)
+            } else if (controller.hasPreviousMediaItem()) {
+                controller.seekToPreviousMediaItem()
+                controller.play()
+            } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+                controller.seekToDefaultPosition(controller.mediaItemCount - 1)
+                controller.play()
+            } else {
+                controller.seekTo(0L)
+            }
         }
     }
 
     fun seekTo(positionMs: Long) {
-        val controller = mediaController ?: return
         val safe = positionMs.coerceAtLeast(0L)
-        controller.seekTo(safe)
         _state.update { it.copy(positionMs = safe) }
+        withConnectedController { controller ->
+            controller.seekTo(safe)
+        }
     }
 
     fun toggleShuffle() {
-        val controller = mediaController ?: return
-        controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+        withConnectedController { controller ->
+            controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+        }
     }
 
     fun cycleRepeatMode() {
-        val controller = mediaController ?: return
-        val nextMode = when (controller.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
+        withConnectedController { controller ->
+            val nextMode = when (controller.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            controller.repeatMode = nextMode
         }
-        controller.repeatMode = nextMode
     }
 
     fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
-        mediaController?.volume = clamped
         _state.update { it.copy(volume = clamped) }
+        val controller = mediaController
+        if (controller != null && controller.isConnected) {
+            pendingVolume = null
+            controller.volume = clamped
+        } else {
+            pendingVolume = clamped
+            connect()
+        }
         scope.launch(Dispatchers.IO) {
             preferences.setPlayerVolume(clamped)
         }
     }
 
     fun addToQueueNext(track: Track) {
-        val controller = mediaController ?: return
-        if (controller.mediaItemCount == 0) {
-            playTracks(listOf(track), 0)
-            return
+        withConnectedController { controller ->
+            if (controller.mediaItemCount == 0) {
+                executePlayTracks(controller, listOf(track), 0, 0L)
+            } else {
+                val insertIndex = (controller.currentMediaItemIndex + 1).coerceAtMost(controller.mediaItemCount)
+                controller.addMediaItem(insertIndex, track.toMediaItem())
+                syncFromController(controller)
+            }
         }
-        val insertIndex = (controller.currentMediaItemIndex + 1).coerceAtMost(controller.mediaItemCount)
-        controller.addMediaItem(insertIndex, track.toMediaItem())
-        syncFromController(controller)
     }
 
     fun addToQueueEnd(track: Track) {
@@ -444,17 +610,19 @@ class AuroraPlaybackController(
 
     fun addTracksToQueueEnd(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        val controller = mediaController ?: return
-        if (controller.mediaItemCount == 0) {
-            playTracks(tracks, 0)
-            return
+        withConnectedController { controller ->
+            if (controller.mediaItemCount == 0) {
+                executePlayTracks(controller, tracks, 0, 0L)
+            } else {
+                controller.addMediaItems(tracks.map { it.toMediaItem() })
+                syncFromController(controller)
+            }
         }
-        controller.addMediaItems(tracks.map { it.toMediaItem() })
-        syncFromController(controller)
     }
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val controller = mediaController ?: return
+        if (!controller.isConnected) return
         if (fromIndex in 0 until controller.mediaItemCount &&
             toIndex in 0 until controller.mediaItemCount &&
             fromIndex != toIndex
@@ -466,6 +634,7 @@ class AuroraPlaybackController(
 
     fun removeFromQueue(index: Int) {
         val controller = mediaController ?: return
+        if (!controller.isConnected) return
         if (index in 0 until controller.mediaItemCount) {
             controller.removeMediaItem(index)
             syncFromController(controller)
@@ -473,15 +642,18 @@ class AuroraPlaybackController(
     }
 
     fun jumpToQueueIndex(index: Int) {
-        val controller = mediaController ?: return
-        if (index in 0 until controller.mediaItemCount) {
-            controller.seekToDefaultPosition(index)
-            controller.play()
+        withConnectedController { controller ->
+            if (index in 0 until controller.mediaItemCount) {
+                onMusicStartingCallback?.invoke()
+                controller.seekToDefaultPosition(index)
+                controller.play()
+            }
         }
     }
 
     fun shuffleUpcomingQueue() {
         val controller = mediaController ?: return
+        if (!controller.isConnected) return
         val count = controller.mediaItemCount
         val nextStart = (controller.currentMediaItemIndex + 1).coerceAtLeast(0)
         if (nextStart >= count - 1) return
@@ -494,6 +666,7 @@ class AuroraPlaybackController(
 
     fun clearUpcomingQueue() {
         val controller = mediaController ?: return
+        if (!controller.isConnected) return
         val count = controller.mediaItemCount
         val nextStart = (controller.currentMediaItemIndex + 1).coerceAtLeast(0)
         if (nextStart >= count) return
@@ -504,7 +677,7 @@ class AuroraPlaybackController(
 
     fun syncInterruptionPolicy(policy: InterruptionPolicy) {
         val controller = mediaController
-        if (controller == null) {
+        if (controller == null || !controller.isConnected) {
             pendingInterruptionPolicy = policy
             return
         }
@@ -520,7 +693,7 @@ class AuroraPlaybackController(
     fun syncBalance(balance: Float) {
         val clamped = balance.coerceIn(-1f, 1f)
         val controller = mediaController
-        if (controller == null) {
+        if (controller == null || !controller.isConnected) {
             pendingBalance = clamped
             return
         }
@@ -535,8 +708,15 @@ class AuroraPlaybackController(
 
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.75f, 2.0f)
-        mediaController?.setPlaybackSpeed(clamped)
         _state.update { it.copy(playbackSpeed = clamped) }
+        val controller = mediaController
+        if (controller != null && controller.isConnected) {
+            pendingPlaybackSpeed = null
+            controller.setPlaybackSpeed(clamped)
+        } else {
+            pendingPlaybackSpeed = clamped
+            connect()
+        }
         scope.launch(Dispatchers.IO) {
             preferences.setAudioPlaybackSpeed(clamped)
         }
@@ -544,7 +724,7 @@ class AuroraPlaybackController(
 
     fun syncSkipSilence(enabled: Boolean) {
         val controller = mediaController
-        if (controller == null) {
+        if (controller == null || !controller.isConnected) {
             pendingSkipSilence = enabled
             return
         }
@@ -583,7 +763,7 @@ class AuroraPlaybackController(
                 remainingMs -= 1000L
                 _state.update { it.copy(sleepTimerRemainingMs = remainingMs.coerceAtLeast(0L)) }
             }
-            mediaController?.pause()
+            mediaController?.takeIf { it.isConnected }?.pause()
             _state.update { it.copy(sleepTimerRemainingMs = 0L) }
         }
     }
@@ -599,10 +779,19 @@ class AuroraPlaybackController(
     }
 
     private fun persistCurrentPosition(controller: MediaController) {
-        val uri = controller.currentMediaItem?.mediaId ?: return
+        val item = controller.currentMediaItem ?: return
+        val uri = item.mediaId.takeIf { it.isNotBlank() } ?: return
         val pos = controller.currentPosition.coerceAtLeast(0L)
+        val meta = item.mediaMetadata
         scope.launch(Dispatchers.IO) {
-            preferences.saveLastPlayback(uri, pos)
+            preferences.saveLastPlayback(
+                uri = uri,
+                positionMs = pos,
+                title = meta.title?.toString(),
+                artist = meta.artist?.toString(),
+                album = meta.albumTitle?.toString(),
+                artworkUri = meta.artworkUri?.toString()
+            )
         }
     }
 

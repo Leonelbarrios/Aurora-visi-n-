@@ -17,8 +17,14 @@ import com.example.playback.AuroraEqualizerManager
 import com.example.playback.AuroraMediaCoordinator
 import com.example.playback.AuroraPlaybackController
 import com.example.preferences.AuroraPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AuroraApplication : Application(), ComponentCallbacks2 {
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     lateinit var preferences: AuroraPreferences
         private set
@@ -45,6 +51,10 @@ class AuroraApplication : Application(), ComponentCallbacks2 {
         super.onCreate()
         setTheme(R.style.Theme_AuroraMusic)
         preferences = AuroraPreferences(this)
+        // Start DataStore read off main thread as early as possible to reduce initial blocking wait
+        appScope.launch {
+            runCatching { preferences.getSnapshot() }
+        }
         artworkCache = ArtworkCache(this)
         gamingModeController = GamingModeController(artworkCache)
         gamingEngine = AuroraGamingEngine(gamingModeController)

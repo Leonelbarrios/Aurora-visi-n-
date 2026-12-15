@@ -23,6 +23,7 @@ import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.glass.GlassChip
 import com.example.ui.glass.GlassMotion
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class EqualizerFragment : Fragment() {
@@ -53,7 +54,7 @@ class EqualizerFragment : Fragment() {
         }
 
         binding.switchEqEnabled.setOnCheckedChangeListener { _, checked ->
-            if (!suppressListeners) {
+            if (!suppressListeners && viewModel.gamingConfig.value.profile != GamingProfile.EXTREME) {
                 viewModel.setEqEnabled(checked)
             }
         }
@@ -150,72 +151,75 @@ class EqualizerFragment : Fragment() {
                 }
 
                 launch {
-                    viewModel.eqState.collect { eq ->
-                        suppressListeners = true
-                        val isExtreme = viewModel.gamingConfig.value.profile == GamingProfile.EXTREME
-                        binding.switchEqEnabled.isChecked = eq.enabled
-                        rebuildBandSlidersIfNeeded(eq.bandFrequenciesHz, eq.minLevelMb, eq.maxLevelMb)
+                    combine(viewModel.eqState, viewModel.gamingConfig) { eq, gaming -> eq to gaming }
+                        .collect { (eq, gaming) ->
+                            suppressListeners = true
+                            val isExtreme = gaming.profile == GamingProfile.EXTREME
+                            binding.switchEqEnabled.isChecked = eq.enabled
+                            binding.switchEqEnabled.isEnabled = !isExtreme
+                            rebuildBandSlidersIfNeeded(eq.bandFrequenciesHz, eq.minLevelMb, eq.maxLevelMb)
 
-                        val activePresetName = viewModel.getAvailablePresets()
-                            .firstOrNull { it.id == eq.activePresetId }?.name ?: "Personalizado"
-                        binding.eqActivePresetLabel.text = "Perfil activo: $activePresetName"
+                            val activePresetName = viewModel.getAvailablePresets()
+                                .firstOrNull { it.id == eq.activePresetId }?.name ?: "Personalizado"
+                            binding.eqActivePresetLabel.text = "Perfil activo: $activePresetName"
 
-                        binding.eqDspNote.text = when {
-                            isExtreme ->
-                                "Bypass forzado por Gaming Extremo: EQ y balance estéreo en 0% CPU."
-                            !eq.supported ->
-                                "DSP del sistema en espera: inicia o reproduce audio para vincular la sesión hardware."
-                            eq.enabled ->
-                                "DSP activo (${eq.bandFrequenciesHz.size} bandas hardware + balance estéreo PCM)."
-                            else ->
-                                "DSP en bypass: cero procesamiento de efectos hasta que lo actives."
+                            binding.eqDspNote.text = when {
+                                isExtreme ->
+                                    "Bypass forzado por Gaming Extremo: EQ y balance estéreo en 0% CPU."
+                                !eq.supported ->
+                                    "DSP del sistema en espera: inicia o reproduce audio para vincular la sesión hardware."
+                                eq.enabled ->
+                                    "DSP activo (${eq.bandFrequenciesHz.size} bandas hardware + balance estéreo PCM)."
+                                else ->
+                                    "DSP en bypass: cero procesamiento de efectos hasta que lo actives."
+                            }
+
+                            binding.eqFrequencyCurve.updateCurve(
+                                bandLevelsMb = eq.bandLevelsMb,
+                                minLevelMb = eq.minLevelMb,
+                                maxLevelMb = eq.maxLevelMb,
+                                enabled = eq.enabled && !isExtreme
+                            )
+
+                            val span = (eq.maxLevelMb - eq.minLevelMb).coerceAtLeast(1)
+                            bandHolders.forEachIndexed { idx, item ->
+                                val levelMb = eq.bandLevelsMb.getOrElse(idx) { 0 }
+                                item.bandSeekbar.max = span
+                                item.bandSeekbar.progress = (levelMb - eq.minLevelMb).coerceIn(0, span)
+                                item.bandSeekbar.isEnabled = eq.enabled && !isExtreme
+                                val db = levelMb / 100f
+                                item.bandDb.text = String.format("%+.1f dB", db)
+                            }
+
+                            for (i in 0 until binding.eqPresetChips.childCount) {
+                                val chip = binding.eqPresetChips.getChildAt(i) as? GlassChip ?: continue
+                                chip.isSelected = chip.tag == eq.activePresetId
+                                chip.isEnabled = !isExtreme
+                            }
+
+                            val bassAvailable = eq.bassSupported || !eq.supported
+                            binding.seekBassBoost.progress = eq.bassBoostStrength
+                            binding.seekBassBoost.isEnabled = eq.enabled && !isExtreme && bassAvailable
+                            binding.labelBassBoost.text = if (!bassAvailable && eq.enabled) {
+                                "Refuerzo de Graves: No soportado por DSP"
+                            } else {
+                                "Refuerzo de Graves: ${eq.bassBoostStrength / 10}%"
+                            }
+
+                            val virtAvailable = eq.virtualizerSupported || !eq.supported
+                            binding.seekVirtualizer.progress = eq.virtualizerStrength
+                            binding.seekVirtualizer.isEnabled = eq.enabled && !isExtreme && virtAvailable
+                            binding.labelVirtualizer.text = if (!virtAvailable && eq.enabled) {
+                                "Virtualizador Espacial: No soportado por DSP"
+                            } else {
+                                "Virtualizador Espacial: ${eq.virtualizerStrength / 10}%"
+                            }
+
+                            binding.seekBalance.progress = ((eq.balance * 100f) + 100f).toInt().coerceIn(0, 200)
+                            binding.seekBalance.isEnabled = !isExtreme
+                            binding.labelBalance.text = formatBalanceLabel(eq.balance)
+                            suppressListeners = false
                         }
-
-                        binding.eqFrequencyCurve.updateCurve(
-                            bandLevelsMb = eq.bandLevelsMb,
-                            minLevelMb = eq.minLevelMb,
-                            maxLevelMb = eq.maxLevelMb,
-                            enabled = eq.enabled && !isExtreme
-                        )
-
-                        val span = (eq.maxLevelMb - eq.minLevelMb).coerceAtLeast(1)
-                        bandHolders.forEachIndexed { idx, item ->
-                            val levelMb = eq.bandLevelsMb.getOrElse(idx) { 0 }
-                            item.bandSeekbar.max = span
-                            item.bandSeekbar.progress = (levelMb - eq.minLevelMb).coerceIn(0, span)
-                            item.bandSeekbar.isEnabled = eq.enabled && !isExtreme
-                            val db = levelMb / 100f
-                            item.bandDb.text = String.format("%+.1f dB", db)
-                        }
-
-                        for (i in 0 until binding.eqPresetChips.childCount) {
-                            val chip = binding.eqPresetChips.getChildAt(i) as? GlassChip ?: continue
-                            chip.isSelected = chip.tag == eq.activePresetId
-                        }
-
-                        val bassAvailable = eq.bassSupported || !eq.supported
-                        binding.seekBassBoost.progress = eq.bassBoostStrength
-                        binding.seekBassBoost.isEnabled = eq.enabled && !isExtreme && bassAvailable
-                        binding.labelBassBoost.text = if (!bassAvailable && eq.enabled) {
-                            "Refuerzo de Graves: No soportado por DSP"
-                        } else {
-                            "Refuerzo de Graves: ${eq.bassBoostStrength / 10}%"
-                        }
-
-                        val virtAvailable = eq.virtualizerSupported || !eq.supported
-                        binding.seekVirtualizer.progress = eq.virtualizerStrength
-                        binding.seekVirtualizer.isEnabled = eq.enabled && !isExtreme && virtAvailable
-                        binding.labelVirtualizer.text = if (!virtAvailable && eq.enabled) {
-                            "Virtualizador Espacial: No soportado por DSP"
-                        } else {
-                            "Virtualizador Espacial: ${eq.virtualizerStrength / 10}%"
-                        }
-
-                        binding.seekBalance.progress = ((eq.balance * 100f) + 100f).toInt().coerceIn(0, 200)
-                        binding.seekBalance.isEnabled = !isExtreme
-                        binding.labelBalance.text = formatBalanceLabel(eq.balance)
-                        suppressListeners = false
-                    }
                 }
             }
         }

@@ -1,10 +1,6 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 android {
@@ -63,20 +59,24 @@ android {
     viewBinding = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        val userRobolectricCache = file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented")
+        val preCachedM2Repo = file("/home/appuser/.m2/repository")
+        val preCachedInstrumented = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented")
+        if (!userRobolectricCache.exists() && preCachedInstrumented.isDirectory) {
+          it.systemProperty("maven.repo.local", preCachedM2Repo.absolutePath)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
   }
 }
-
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Ultra-lightweight Android Views + XML + Media3 dependency footprint (zero Compose, zero network SDKs)
 dependencies {

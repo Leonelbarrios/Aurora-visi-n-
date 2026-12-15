@@ -1,10 +1,8 @@
-# Aurora Music — R8 Optimization & Keep Rules
+# Aurora Media — R8 Optimization & Keep Rules
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Media3 / ExoPlayer
--keep class androidx.media3.exoplayer.** { *; }
--keep class androidx.media3.session.** { *; }
+# Media3 relies on AAR consumer ProGuard rules for extractors, session, and UI components
 -dontwarn androidx.media3.**
 
 # Room

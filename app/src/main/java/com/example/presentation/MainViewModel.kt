@@ -104,8 +104,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var sessionRestoreAttempted = false
 
+    private val initialPrefsSnapshot: AuroraPrefsSnapshot = preferences.getInitialSnapshotBlocking()
+
     val prefs: StateFlow<AuroraPrefsSnapshot> = preferences.prefsFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, AuroraPrefsSnapshot())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialPrefsSnapshot)
 
     val gamingConfig: StateFlow<GamingRuntimeConfig> = gamingController.config
     val engineSpec: StateFlow<GamingEngineSpec> = gamingEngine.engineSpec
@@ -432,13 +434,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Sync initial saved Gaming Profile, Visual Quality, and EQ without clobbering user toggles
+        // Synchronize personalization, visual quality, and gaming engine before first frame renders
+        AuroraPersonalizationRuntime.syncFromPrefs(initialPrefsSnapshot)
+        gamingController.updateVisualQuality(initialPrefsSnapshot.visualQuality)
+        gamingController.applyProfile(initialPrefsSnapshot.gamingProfile)
+        gamingEngine.syncFromProfile(initialPrefsSnapshot.gamingProfile)
+
+        // Sync initial EQ and audio balance without blocking main thread
         viewModelScope.launch {
             val initial = preferences.getSnapshot()
-            gamingController.updateVisualQuality(initial.visualQuality)
             val activeProfile = if (userOverrodeGamingProfile) {
                 gamingConfig.value.profile
             } else {
+                gamingController.updateVisualQuality(initial.visualQuality)
                 gamingController.applyProfile(initial.gamingProfile)
                 gamingEngine.syncFromProfile(initial.gamingProfile)
                 initial.gamingProfile
@@ -642,7 +650,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSkipSilenceEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setSkipSilenceEnabled(enabled)
-            playback.syncSkipSilence(enabled)
+            playback.syncSkipSilence(enabled && gamingConfig.value.profile != GamingProfile.EXTREME)
         }
     }
     fun setAutoResumeOnStart(enabled: Boolean) {
