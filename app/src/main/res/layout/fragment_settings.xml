@@ -974,7 +974,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/plus_jakarta_sans"
-                        android:text="AURORA 1.0.0 — Ultra Light Edition"
+                        android:text="AURORA 1.0.0 · 100% local"
                         android:textColor="?attr/auroraColorTextSecondary"
                         android:textSize="12sp" />
                 </LinearLayout>

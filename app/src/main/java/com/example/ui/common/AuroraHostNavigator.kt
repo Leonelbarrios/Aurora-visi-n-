@@ -30,7 +30,8 @@ interface AuroraHostNavigator {
     fun openVideoPlayer(
         video: VideoItem,
         startFromBeginning: Boolean = false,
-        queue: List<VideoItem> = emptyList()
+        queue: List<VideoItem> = emptyList(),
+        startIndex: Int = -1
     )
     fun navigateBack()
 }

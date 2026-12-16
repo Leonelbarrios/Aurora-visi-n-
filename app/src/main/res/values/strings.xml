@@ -21,9 +21,19 @@
     <string name="permission_select_folder">Añadir carpeta</string>
     <string name="notif_action_favorite">Favorita</string>
     <string name="notif_action_unfavorite">Quitar favorita</string>
-    <string name="notif_action_gaming_on">Gaming</string>
-    <string name="notif_action_gaming_off">Premium</string>
     <string name="notif_action_stop">Detener</string>
     <string name="notif_fallback_title">Sin pista activa</string>
     <string name="notif_fallback_artist">AURORA · Audio local</string>
+    <string name="sheet_audio_title">Audio y reproducción</string>
+    <string name="sheet_dsp_direct">DSP DIRECTO</string>
+    <string name="sheet_volume_mute_cd">Silenciar o restaurar volumen AURORA</string>
+    <string name="sheet_player_volume">Volumen del reproductor</string>
+    <string name="sheet_volume_default">100%</string>
+    <string name="sheet_playback_speed">Velocidad de reproducción</string>
+    <string name="group_album_cover_cd">Portada de álbum</string>
+    <string name="group_play_album_cd">Reproducir álbum</string>
+    <string name="playback_speed_badge">%1$sx</string>
+    <string name="percent_value">%1$d%%</string>
+    <string name="np_sleep_badge_format">Apagado: %1$s</string>
+    <string name="np_sleep_end_of_track">Fin de pista</string>
 </resources>

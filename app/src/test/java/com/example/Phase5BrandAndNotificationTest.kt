@@ -201,23 +201,16 @@ class Phase5BrandAndNotificationTest {
             .getDeclaredField("mediaNotificationProvider").apply { isAccessible = true }
         val provider = providerField.get(service) as MediaNotification.Provider
 
-        val customLayout = ImmutableList.of(
-            CommandButton.Builder()
-                .setSessionCommand(SessionCommand(AuroraPlaybackService.CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
-                .setIconResId(R.drawable.ic_favorite_border)
-                .setDisplayName(service.getString(R.string.notif_action_favorite))
-                .build(),
-            CommandButton.Builder()
-                .setSessionCommand(SessionCommand(AuroraPlaybackService.CMD_TOGGLE_GAMING, Bundle.EMPTY))
-                .setIconResId(R.drawable.ic_bolt)
-                .setDisplayName(service.getString(R.string.notif_action_gaming_on))
-                .build(),
-            CommandButton.Builder()
-                .setSessionCommand(SessionCommand(AuroraPlaybackService.CMD_STOP_PLAYBACK, Bundle.EMPTY))
-                .setIconResId(R.drawable.ic_close)
-                .setDisplayName(service.getString(R.string.notif_action_stop))
-                .build()
-        )
+        // Invoke actual service buildCustomLayout so tests verify the exact 5-action Media3 cap (3 transport + 2 custom)
+        val buildLayoutMethod = AuroraPlaybackService::class.java
+            .getDeclaredMethod("buildCustomLayout", AuroraApplication::class.java)
+            .apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val serviceCustomButtons = buildLayoutMethod.invoke(service, app) as List<CommandButton>
+        assertEquals(2, serviceCustomButtons.size)
+        assertEquals(AuroraPlaybackService.CMD_TOGGLE_FAVORITE, serviceCustomButtons[0].sessionCommand?.customAction)
+        assertEquals(AuroraPlaybackService.CMD_STOP_PLAYBACK, serviceCustomButtons[1].sessionCommand?.customAction)
+        val customLayout = ImmutableList.copyOf(serviceCustomButtons)
 
         var reqSeq = 1
         val testActionFactory = object : MediaNotification.ActionFactory {
@@ -316,11 +309,29 @@ class Phase5BrandAndNotificationTest {
 
         val actions = notif.actions
         assertNotNull(actions)
-        assertTrue("Expected transport + custom actions, got ${actions.size}", actions.size >= 4)
+        assertTrue("Expected <= 5 total notification actions (got ${actions.size})", actions.size in 4..5)
+        assertTrue(
+            "Stop action (Detener) must not be truncated by 5-button MediaStyle cap",
+            actions.any { it.title?.toString() == service.getString(R.string.notif_action_stop) }
+        )
         actions.forEach { assertNotNull(it.actionIntent) }
         val compactIndices = notif.extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS)
         assertNotNull(compactIndices)
         assertTrue("Expected compact Prev/Play-Pause/Next indices", compactIndices!!.size >= 2)
+
+        // Verify tapping notification PendingIntent opens MainActivity straight to NowPlayingFragment
+        val directIntent = Intent(app, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_NOW_PLAYING
+            putExtra(MainActivity.EXTRA_OPEN_NOW_PLAYING, true)
+        }
+        val actCtrl = Robolectric.buildActivity(MainActivity::class.java, directIntent).setup()
+        ShadowLooper.idleMainLooper()
+        val openedFrag = actCtrl.get().supportFragmentManager.findFragmentById(R.id.fragment_container)
+        assertTrue(
+            "Tapping playback notification should open NowPlayingFragment directly",
+            openedFrag is com.example.ui.player.NowPlayingFragment
+        )
+        actCtrl.pause().stop().destroy()
 
         // 2. Gaming Balanced mode updates badge live via MediaNotification.Provider
         app.gamingEngine.syncFromProfile(GamingProfile.BALANCED)
@@ -384,5 +395,84 @@ class Phase5BrandAndNotificationTest {
         val canvasBitmap = Bitmap.createBitmap(320, 140, Bitmap.Config.ARGB_8888)
         curveView.draw(Canvas(canvasBitmap))
         canvasBitmap.recycle()
+    }
+
+    @Test
+    fun `notification open NowPlaying handles all 5 stack states without duplicate fragments`() {
+        fun buildNotifIntent(): Intent = Intent(app, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_NOW_PLAYING
+            putExtra(MainActivity.EXTRA_OPEN_NOW_PLAYING, true)
+        }
+
+        // Case 1: MainActivity closed -> opens directly into NowPlayingFragment
+        val closedCtrl = Robolectric.buildActivity(MainActivity::class.java, buildNotifIntent()).setup()
+        val closedAct = closedCtrl.get()
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, closedAct.supportFragmentManager.backStackEntryCount)
+        assertTrue(
+            closedAct.supportFragmentManager.findFragmentById(R.id.fragment_container)
+                is com.example.ui.player.NowPlayingFragment
+        )
+        closedCtrl.pause().stop().destroy()
+
+        // Cases 2..5: MainActivity already open
+        val openCtrl = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = openCtrl.get()
+        try {
+            ShadowLooper.idleMainLooper()
+            assertEquals(0, activity.supportFragmentManager.backStackEntryCount)
+
+            // Case 2: MainActivity open on Home -> opens NowPlayingFragment cleanly
+            openCtrl.newIntent(buildNotifIntent())
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, activity.supportFragmentManager.backStackEntryCount)
+            val firstNpInstance = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
+            assertTrue(firstNpInstance is com.example.ui.player.NowPlayingFragment)
+
+            // Case 3: NowPlayingFragment already visible -> does NOT push a duplicate
+            openCtrl.newIntent(buildNotifIntent())
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, activity.supportFragmentManager.backStackEntryCount)
+            assertTrue(
+                activity.supportFragmentManager.findFragmentById(R.id.fragment_container) === firstNpInstance
+            )
+
+            // Case 4: Stack HOME -> NOW_PLAYING -> EQUALIZER -> notification tap pops EQUALIZER and restores SAME NowPlayingFragment
+            activity.openEqualizerScreen()
+            ShadowLooper.idleMainLooper()
+            assertEquals(2, activity.supportFragmentManager.backStackEntryCount)
+            assertTrue(
+                activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
+                    is com.example.ui.equalizer.EqualizerFragment
+            )
+
+            openCtrl.newIntent(buildNotifIntent())
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, activity.supportFragmentManager.backStackEntryCount)
+            val restoredTop = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)
+            assertTrue(restoredTop === firstNpInstance)
+            assertTrue(restoredTop!!.isVisible)
+            val npCount = activity.supportFragmentManager.fragments.count {
+                it is com.example.ui.player.NowPlayingFragment
+            }
+            assertEquals(1, npCount)
+
+            // Case 5: Repeated notification taps never duplicate NowPlayingFragment
+            repeat(3) {
+                openCtrl.newIntent(buildNotifIntent())
+                ShadowLooper.idleMainLooper()
+            }
+            assertEquals(1, activity.supportFragmentManager.backStackEntryCount)
+            assertEquals(
+                1,
+                activity.supportFragmentManager.fragments.count { it is com.example.ui.player.NowPlayingFragment }
+            )
+            assertTrue(
+                activity.supportFragmentManager.findFragmentById(R.id.fragment_container) === firstNpInstance
+            )
+        } finally {
+            openCtrl.pause().stop().destroy()
+            ShadowLooper.idleMainLooper()
+        }
     }
 }

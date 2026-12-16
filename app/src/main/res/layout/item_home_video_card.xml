@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.example.ui.glass.AuroraGlassCard xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="164dp"
+    android:layout_width="168dp"
     android:layout_height="wrap_content"
     android:layout_marginEnd="10dp"
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="5dp"
+    app:glassCompact="true">
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"

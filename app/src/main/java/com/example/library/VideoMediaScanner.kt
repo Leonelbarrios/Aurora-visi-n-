@@ -17,6 +17,9 @@ import java.util.Locale
 
 class VideoMediaScanner(private val context: Context) {
 
+    internal val appContext: Context
+        get() = context.applicationContext
+
     private val videoExtensions = setOf("mp4", "mkv", "webm", "3gp", "m4v", "mov", "avi", "ts")
 
     suspend fun scanAllVideos(
@@ -159,8 +162,11 @@ class VideoMediaScanner(private val context: Context) {
         existingSafByUri: Map<String, VideoItem>
     ): List<VideoItem> {
         val treeUri = runCatching { Uri.parse(treeUriString) }.getOrNull() ?: return emptyList()
+        if (!com.example.core.SafPermissionHelper.hasPersistedReadPermission(context, treeUri)) {
+            return emptyList()
+        }
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        if (!root.canRead()) return emptyList()
+        if (!root.exists() || !root.canRead()) return emptyList()
 
         val rootName = root.name ?: "Carpeta SAF"
         val items = ArrayList<VideoItem>(32)

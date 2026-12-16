@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AuroraApplication
 import com.example.core.PermissionHelper
+import com.example.core.SafPermissionHelper
+import com.example.domain.repository.SafFolderAccessStatus
 import com.example.data.local.AuroraDatabase
 import com.example.domain.model.AuroraAccentStyle
 import com.example.domain.model.AuroraBackdropStyle
@@ -42,9 +44,12 @@ import com.example.performance.GamingRuntimeConfig
 import com.example.playback.AuroraPresets
 import com.example.preferences.AuroraPrefsSnapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -144,6 +149,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- Video State Flows ---
     val isScanningVideos: StateFlow<Boolean> = videoRepository.isScanning
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val revokedVideoSafFolders: StateFlow<List<SafFolderAccessStatus>> = videoRepository.revokedVideoSafFolders
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _safStatusMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val safStatusMessage: SharedFlow<String> = _safStatusMessage.asSharedFlow()
 
     val allVideos: StateFlow<List<VideoItem>> = videoRepository.videos
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -504,6 +515,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playback.onUiVisibilityChanged(true)
         _hasAudioPermission.value = PermissionHelper.hasAudioPermission(app)
         _hasVideoPermission.value = PermissionHelper.hasVideoPermission(app)
+        viewModelScope.launch {
+            videoRepository.validateVideoSafAccess()
+        }
     }
 
     fun onBackground() {
@@ -543,11 +557,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addSafFolder(uri: Uri) {
         viewModelScope.launch {
-            runCatching {
-                app.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val persisted = SafPermissionHelper.takePersistableReadPermission(app, uri)
+            if (!persisted) {
+                _safStatusMessage.tryEmit(
+                    "No se pudo conservar el permiso persistente de la carpeta de música. Vuelve a seleccionarla."
                 )
+                return@launch
             }
             preferences.addSafFolder(uri.toString())
             repository.scanLibrary(incremental = false)
@@ -557,17 +572,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun removeSafFolder(uriStr: String) {
         viewModelScope.launch {
             preferences.removeSafFolder(uriStr)
+            val videoSafs = preferences.getSnapshot().videoSafFolderUris
+            SafPermissionHelper.releasePersistableReadPermissionIfUnused(app, uriStr, videoSafs)
             repository.scanLibrary(incremental = false)
         }
     }
 
     fun addVideoSafFolder(uri: Uri) {
         viewModelScope.launch {
-            runCatching {
-                app.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val persisted = SafPermissionHelper.takePersistableReadPermission(app, uri)
+            if (!persisted) {
+                _safStatusMessage.tryEmit(
+                    "No se pudo conservar el permiso persistente de la carpeta de vídeo. Vuelve a seleccionarla."
                 )
+                return@launch
             }
             preferences.addVideoSafFolder(uri.toString())
             videoRepository.scanVideos(incremental = false)
@@ -577,6 +595,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun removeVideoSafFolder(uriStr: String) {
         viewModelScope.launch {
             preferences.removeVideoSafFolder(uriStr)
+            val audioSafs = preferences.getSnapshot().safFolderUris
+            SafPermissionHelper.releasePersistableReadPermissionIfUnused(app, uriStr, audioSafs)
             videoRepository.scanVideos(incremental = false)
         }
     }

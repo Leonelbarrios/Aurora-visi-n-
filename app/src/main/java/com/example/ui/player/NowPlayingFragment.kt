@@ -2,16 +2,19 @@ package com.example.ui.player
 
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.widget.PopupMenu
 import android.widget.SeekBar
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -20,15 +23,18 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.example.core.FormatUtils
 import com.example.databinding.FragmentNowPlayingBinding
+import com.example.databinding.SheetNowPlayingAudioBinding
 import com.example.domain.model.AuroraRepeatMode
 import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.gaming.AuroraEngineMode
 import com.example.presentation.MainViewModel
-import com.example.ui.common.AuroraThemeColors
 import com.example.ui.common.ArtworkBinder
 import com.example.ui.common.AuroraHostNavigator
+import com.example.ui.common.AuroraPersonalizationRuntime
+import com.example.ui.common.AuroraThemeColors
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.glass.GlassDialog
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.google.android.material.snackbar.Snackbar
@@ -49,6 +55,7 @@ class NowPlayingFragment : Fragment() {
     private var lastNonZeroVolume: Float = 1f
     private var vinylSpinAnimator: ObjectAnimator? = null
     private var artworkJob: Job? = null
+    private var activeAudioSheet: BottomSheetDialog? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -77,10 +84,10 @@ class NowPlayingFragment : Fragment() {
             Snackbar.make(binding.root, "Velocidad ${next}x", Snackbar.LENGTH_SHORT).show()
         }
         binding.btnNpTimer.setOnClickListener { showTimerDialog() }
+        binding.btnNpAudio.setOnClickListener { showQuickAudioSheet(navigator) }
         binding.btnNpQueue.setOnClickListener {
             QueueBottomSheetDialogFragment().show(childFragmentManager, "aurora_queue")
         }
-        binding.btnNpGamingQuick.setOnClickListener { viewModel.toggleQuickGamingMode() }
 
         binding.btnNpPlayPause.setOnClickListener {
             val pb = viewModel.playbackState.value
@@ -94,15 +101,6 @@ class NowPlayingFragment : Fragment() {
         binding.btnNpPrev.setOnClickListener { viewModel.previousTrack() }
         binding.btnNpShuffle.setOnClickListener { viewModel.toggleShuffle() }
         binding.btnNpRepeat.setOnClickListener { viewModel.cycleRepeatMode() }
-        binding.npVolumeIcon.setOnClickListener {
-            val currentVol = viewModel.playbackState.value.volume
-            if (currentVol > 0.02f) {
-                lastNonZeroVolume = currentVol
-                viewModel.setVolume(0f)
-            } else {
-                viewModel.setVolume(lastNonZeroVolume.coerceIn(0.2f, 1f))
-            }
-        }
 
         binding.btnNpFavorite.setOnClickListener {
             val uri = viewModel.playbackState.value.currentTrack?.contentUri ?: return@setOnClickListener
@@ -116,6 +114,17 @@ class NowPlayingFragment : Fragment() {
             showTotalDuration = !showTotalDuration
             val pb = viewModel.playbackState.value
             binding.npTimeRemaining.text = formatTimeEndLabel(pb.positionMs, pb.durationMs)
+        }
+
+        // Prevent parent NestedScrollView from stealing horizontal scrubbing gestures on SeekBar
+        binding.npSeekbar.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
         }
 
         binding.npSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -140,19 +149,11 @@ class NowPlayingFragment : Fragment() {
             }
         })
 
-        binding.npVolumeSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                binding.npVolumeValue.text = "${progress}%"
-                if (fromUser) {
-                    viewModel.setVolume(progress / 100f)
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-        })
-
-        val swipeDetector = GestureDetector(
+        // Focused gesture zone on artwork (horizontal fling = next/prev, double tap = favorite, downward fling = minimize)
+        val touchSlop = ViewConfiguration.get(requireContext()).scaledTouchSlop
+        var artDownX = 0f
+        var artDownY = 0f
+        val artworkGestureDetector = GestureDetector(
             requireContext(),
             object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent): Boolean = true
@@ -181,7 +182,7 @@ class NowPlayingFragment : Fragment() {
                     return if (abs(dx) > abs(dy) && abs(dx) > 90f) {
                         if (dx < 0) viewModel.nextTrack() else viewModel.previousTrack()
                         true
-                    } else if (dy > 140f && abs(dy) > abs(dx)) {
+                    } else if (dy > 130f && abs(dy) > abs(dx)) {
                         navigator?.navigateBack()
                         true
                     } else {
@@ -190,9 +191,138 @@ class NowPlayingFragment : Fragment() {
                 }
             }
         )
-        binding.npArtwork.setOnTouchListener { _, event -> swipeDetector.onTouchEvent(event) }
+        binding.npArtwork.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    artDownX = event.x
+                    artDownY = event.y
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = abs(event.x - artDownX)
+                    val dy = event.y - artDownY
+                    if (dx > touchSlop || dy > touchSlop) {
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                    } else if (dy < -touchSlop) {
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+            }
+            artworkGestureDetector.onTouchEvent(event)
+        }
 
+        // Swipe down on drag handle / top bar to minimize without stealing child taps
+        val headerMinimizeDetector = GestureDetector(
+            requireContext(),
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+                override fun onFling(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    velocityX: Float,
+                    velocityY: Float
+                ): Boolean {
+                    val start = e1 ?: return false
+                    val dx = e2.x - start.x
+                    val dy = e2.y - start.y
+                    if (dy > 90f && abs(dy) > abs(dx)) {
+                        navigator?.navigateBack()
+                        return true
+                    }
+                    return false
+                }
+            }
+        )
+        binding.npDragHandle.setOnTouchListener { _, event -> headerMinimizeDetector.onTouchEvent(event) }
+
+        applyDefaultArtworkAura(AuroraThemeColors.resolve(requireContext(), R.attr.auroraColorAccent, R.color.aurora_electric_blue))
         observeState()
+    }
+
+    private fun showQuickAudioSheet(navigator: AuroraHostNavigator?) {
+        if (_binding == null || activeAudioSheet?.isShowing == true) return
+        val sheetBinding = SheetNowPlayingAudioBinding.inflate(layoutInflater)
+        val dialog = BottomSheetDialog(requireContext()).apply {
+            setContentView(sheetBinding.root)
+            setOnDismissListener { activeAudioSheet = null }
+        }
+        dialog.window?.apply {
+            setDimAmount(0.60f)
+            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                sheet.setBackgroundResource(R.drawable.bg_glass_sheet)
+                sheet.layoutParams?.width = ViewGroup.LayoutParams.MATCH_PARENT
+            }
+        }
+
+        var updatingVolumeFromState = false
+        fun bindFromCurrentState() {
+            val pb = viewModel.playbackState.value
+            val spec = viewModel.engineSpec.value
+            val tier = AuroraGlassTier.fromEngineMode(spec.mode)
+            val eqActive = viewModel.eqState.value.enabled && spec.mode != AuroraEngineMode.GAMING_EXTREME
+            sheetBinding.npSheetAudioDsp.text = if (eqActive) "EQ ACTIVO" else "DSP DIRECTO"
+
+            val volPct = (pb.volume * 100).toInt().coerceIn(0, 100)
+            updatingVolumeFromState = true
+            sheetBinding.npSheetVolumeSeekbar.progress = volPct
+            sheetBinding.npSheetVolumeValue.text = getString(R.string.percent_value, volPct)
+            sheetBinding.npSheetVolumeIcon.alpha = if (volPct == 0) 0.5f else 1f
+            updatingVolumeFromState = false
+
+            listOf(
+                sheetBinding.npSheetSpeed085 to 0.85f,
+                sheetBinding.npSheetSpeed100 to 1.0f,
+                sheetBinding.npSheetSpeed125 to 1.25f,
+                sheetBinding.npSheetSpeed150 to 1.5f
+            ).forEach { (chip, speed) ->
+                chip.glassTier = tier
+                chip.isSelected = abs(pb.playbackSpeed - speed) < 0.05f
+            }
+            sheetBinding.npSheetVolumeIcon.glassTier = tier
+            sheetBinding.npSheetOpenEq.glassTier = tier
+            sheetBinding.npSheetOpenEq.visibility =
+                if (spec.mode == AuroraEngineMode.GAMING_EXTREME) View.GONE else View.VISIBLE
+        }
+
+        bindFromCurrentState()
+
+        sheetBinding.npSheetVolumeIcon.setOnClickListener {
+            val currentVol = viewModel.playbackState.value.volume
+            if (currentVol > 0.02f) {
+                lastNonZeroVolume = currentVol
+                viewModel.setVolume(0f)
+            } else {
+                viewModel.setVolume(lastNonZeroVolume.coerceIn(0.2f, 1f))
+            }
+            bindFromCurrentState()
+        }
+
+        sheetBinding.npSheetVolumeSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && !updatingVolumeFromState) {
+                    sheetBinding.npSheetVolumeValue.text = getString(R.string.percent_value, progress)
+                    sheetBinding.npSheetVolumeIcon.alpha = if (progress == 0) 0.5f else 1f
+                    viewModel.setVolume(progress / 100f)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+
+        sheetBinding.npSheetSpeed085.setOnClickListener { viewModel.setAudioPlaybackSpeed(0.85f); bindFromCurrentState() }
+        sheetBinding.npSheetSpeed100.setOnClickListener { viewModel.setAudioPlaybackSpeed(1.0f); bindFromCurrentState() }
+        sheetBinding.npSheetSpeed125.setOnClickListener { viewModel.setAudioPlaybackSpeed(1.25f); bindFromCurrentState() }
+        sheetBinding.npSheetSpeed150.setOnClickListener { viewModel.setAudioPlaybackSpeed(1.5f); bindFromCurrentState() }
+        sheetBinding.npSheetOpenEq.setOnClickListener {
+            dialog.dismiss()
+            navigator?.openEqualizerScreen()
+        }
+
+        activeAudioSheet = dialog
+        dialog.show()
     }
 
     private fun showTimerDialog() {
@@ -228,8 +358,9 @@ class NowPlayingFragment : Fragment() {
                 menu.add(0, 7, 3, "Ir al artista")
                 menu.add(0, 3, 4, "Información")
             }
-            menu.add(0, 4, 5, "Ir a Biblioteca")
-            menu.add(0, 5, 6, "Centro de Control Aurora")
+            menu.add(0, 8, 5, "Volumen y velocidad")
+            menu.add(0, 4, 6, "Ir a Biblioteca")
+            menu.add(0, 5, 7, "Centro de Control AURORA")
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> {
@@ -274,6 +405,10 @@ class NowPlayingFragment : Fragment() {
                         if (track != null) navigator?.openLibraryArtistGroup(track.artist)
                         true
                     }
+                    8 -> {
+                        showQuickAudioSheet(navigator)
+                        true
+                    }
                     else -> false
                 }
             }
@@ -287,34 +422,27 @@ class NowPlayingFragment : Fragment() {
                 launch {
                     viewModel.engineSpec.collect { spec ->
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
-                        binding.btnNpGamingQuick.glassTier = tier
-                        binding.btnNpGamingQuick.isSelected = spec.mode != AuroraEngineMode.PREMIUM_MODE
-                        binding.btnNpGamingQuick.setLabel(
-                            when (spec.mode) {
-                                AuroraEngineMode.PREMIUM_MODE -> "Premium"
-                                AuroraEngineMode.GAMING_BALANCED -> "Equilibrado"
-                                AuroraEngineMode.GAMING_EXTREME -> "Extremo"
-                            }
-                        )
                         binding.btnNpClose.glassTier = tier
                         binding.btnNpMore.glassTier = tier
                         binding.btnNpControlCenter.glassTier = tier
                         binding.btnNpEq.glassTier = tier
                         binding.btnNpTimer.glassTier = tier
+                        binding.btnNpAudio.glassTier = tier
                         binding.btnNpQueue.glassTier = tier
                         binding.btnNpFavorite.glassTier = tier
                         binding.btnNpPrev.glassTier = tier
                         binding.btnNpNext.glassTier = tier
-                        binding.npVolumeCard.glassTier = tier
 
                         val secondaryVis = if (spec.fullControlsVisible) View.VISIBLE else View.GONE
                         binding.btnNpShuffle.visibility = secondaryVis
                         binding.btnNpRepeat.visibility = secondaryVis
                         binding.btnNpEq.visibility = secondaryVis
                         binding.btnNpTimer.visibility = secondaryVis
-                        binding.npVolumeCard.visibility = secondaryVis
-                        binding.npArtwork.visibility =
+                        binding.btnNpAudio.visibility = secondaryVis
+                        binding.npArtworkFrame.visibility =
                             if (spec.artworkAllowed) View.VISIBLE else View.GONE
+                        binding.npArtworkAura.visibility =
+                            if (spec.mode == AuroraEngineMode.GAMING_EXTREME) View.GONE else View.VISIBLE
 
                         applyArtworkStyleAndSpin(
                             style = viewModel.prefs.value.artworkStyle,
@@ -322,7 +450,7 @@ class NowPlayingFragment : Fragment() {
                             animationsEnabled = spec.animationsEnabled
                         )
 
-                        com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                        AuroraPersonalizationRuntime.applyBackdrop(
                             binding.nowPlayingRoot,
                             spec.mode,
                             viewModel.prefs.value.backdropStyle
@@ -344,12 +472,11 @@ class NowPlayingFragment : Fragment() {
                         binding.btnNpFavorite.refreshPersonalization()
                         binding.btnNpPrev.refreshPersonalization()
                         binding.btnNpNext.refreshPersonalization()
-                        binding.npVolumeCard.refreshPersonalization()
                         binding.btnNpTimer.refreshPersonalization()
+                        binding.btnNpAudio.refreshPersonalization()
                         binding.btnNpQueue.refreshPersonalization()
-                        binding.btnNpGamingQuick.refreshPersonalization()
                         if (!viewModel.engineSpec.value.dynamicArtworkColors || lastLoadedArtKey == null) {
-                            com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                            AuroraPersonalizationRuntime.applyBackdrop(
                                 binding.nowPlayingRoot,
                                 viewModel.engineSpec.value.mode,
                                 prefs.backdropStyle
@@ -385,7 +512,10 @@ class NowPlayingFragment : Fragment() {
                                 currentIndex = pb.currentIndex,
                                 eqActive = eqActive
                             )
-                            binding.npSpeedBadge.text = "${pb.playbackSpeed}x"
+                            binding.npSpeedBadge.text = getString(
+                                R.string.playback_speed_badge,
+                                pb.playbackSpeed.toString()
+                            )
 
                             binding.btnNpPlayPause.setImageResource(
                                 if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
@@ -415,9 +545,8 @@ class NowPlayingFragment : Fragment() {
                             if (pb.volume > 0.02f) {
                                 lastNonZeroVolume = pb.volume
                             }
-                            binding.npVolumeSeekbar.progress = volPct
-                            binding.npVolumeValue.text = "${volPct}%"
-                            binding.npVolumeIcon.alpha = if (volPct == 0) 0.45f else 1f
+                            binding.btnNpAudio.alpha = if (volPct == 0) 0.55f else 1f
+                            binding.btnNpAudio.contentDescription = "Volumen y velocidad ($volPct%)"
 
                             binding.btnNpFavorite.isSelected = isFav
                             binding.btnNpFavorite.setImageResource(
@@ -442,13 +571,15 @@ class NowPlayingFragment : Fragment() {
                         when {
                             pb.sleepAfterCurrentTrack -> {
                                 binding.npSleepBadge.visibility = View.VISIBLE
-                                binding.npSleepBadge.text = "Fin de pista"
+                                binding.npSleepBadge.text = getString(R.string.np_sleep_end_of_track)
                                 binding.btnNpTimer.setText("Fin pista")
                             }
                             pb.sleepTimerRemainingMs > 0L -> {
                                 binding.npSleepBadge.visibility = View.VISIBLE
-                                binding.npSleepBadge.text =
-                                    "Apagado: ${FormatUtils.formatDuration(pb.sleepTimerRemainingMs)}"
+                                binding.npSleepBadge.text = getString(
+                                    R.string.np_sleep_badge_format,
+                                    FormatUtils.formatDuration(pb.sleepTimerRemainingMs)
+                                )
                                 binding.btnNpTimer.setText(FormatUtils.formatDuration(pb.sleepTimerRemainingMs))
                             }
                             else -> {
@@ -518,13 +649,31 @@ class NowPlayingFragment : Fragment() {
         }
     }
 
+    private fun applyDefaultArtworkAura(accentColor: Int) {
+        if (_binding == null) return
+        val auraDensity = resources.displayMetrics.density
+        val glowCore = ColorUtils.setAlphaComponent(accentColor, 0x4A)
+        val glowMid = ColorUtils.setAlphaComponent(accentColor, 0x16)
+        binding.npArtworkAura.background = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            gradientRadius = 138f * auraDensity
+            colors = intArrayOf(glowCore, glowMid, Color.TRANSPARENT)
+        }
+    }
+
     private fun updateArtworkAndAccent(trackUri: String?, artworkUri: String?) {
         val spec = viewModel.engineSpec.value
+        val defaultAccent = AuroraThemeColors.resolve(
+            requireContext(),
+            R.attr.auroraColorAccent,
+            R.color.aurora_electric_blue
+        )
         if (!spec.artworkAllowed || trackUri == null) {
             artworkJob?.cancel()
             artworkJob = null
             lastLoadedArtKey = null
             binding.npArtwork.setImageResource(R.drawable.img_aurora_cover)
+            applyDefaultArtworkAura(defaultAccent)
             return
         }
         val key = "${trackUri}_${spec.mode}"
@@ -537,24 +686,27 @@ class NowPlayingFragment : Fragment() {
             if (_binding == null || lastLoadedArtKey != key) return@launch
             if (bitmap != null && !bitmap.isRecycled) {
                 binding.npArtwork.setImageBitmap(bitmap)
-                if (spec.dynamicArtworkColors) {
-                    val accent = viewModel.artworkCache.extractAccentArgb(bitmap)
-                    if (accent != null && _binding != null && lastLoadedArtKey == key) {
-                        val canvasBase = AuroraThemeColors.resolve(
-                            requireContext(),
-                            R.attr.auroraColorCanvas,
-                            R.color.aurora_obsidian
-                        )
-                        val gradient = GradientDrawable(
-                            GradientDrawable.Orientation.TOP_BOTTOM,
-                            intArrayOf(accent, canvasBase)
-                        )
-                        binding.nowPlayingRoot.background = gradient
-                    }
+                val extracted = if (spec.dynamicArtworkColors) {
+                    viewModel.artworkCache.extractAccentArgb(bitmap)
+                } else null
+                if (extracted != null && _binding != null && lastLoadedArtKey == key) {
+                    applyDefaultArtworkAura(extracted)
+                    val canvasBase = AuroraThemeColors.resolve(
+                        requireContext(),
+                        R.attr.auroraColorCanvas,
+                        R.color.aurora_obsidian
+                    )
+                    binding.nowPlayingRoot.background = GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(extracted, canvasBase)
+                    )
+                } else {
+                    applyDefaultArtworkAura(defaultAccent)
                 }
             } else {
                 binding.npArtwork.setImageResource(R.drawable.img_aurora_cover)
-                com.example.ui.common.AuroraPersonalizationRuntime.applyBackdrop(
+                applyDefaultArtworkAura(defaultAccent)
+                AuroraPersonalizationRuntime.applyBackdrop(
                     binding.nowPlayingRoot,
                     spec.mode,
                     viewModel.prefs.value.backdropStyle
@@ -571,10 +723,10 @@ class NowPlayingFragment : Fragment() {
         if (_binding == null) return
         val density = resources.displayMetrics.density
         val cornerPx = when (style) {
-            NowPlayingArtworkStyle.VINYL_DISC -> 98f * density
+            NowPlayingArtworkStyle.VINYL_DISC -> 124f * density
             NowPlayingArtworkStyle.IMMERSIVE_SQUARE -> 6f * density
             NowPlayingArtworkStyle.ROUNDED_CARD ->
-                viewModel.prefs.value.cornerStyle.cardRadiusDp.coerceAtLeast(16) * density
+                viewModel.prefs.value.cornerStyle.cardRadiusDp.coerceAtLeast(18) * density
         }
         binding.npArtwork.shapeAppearanceModel = ShapeAppearanceModel.builder()
             .setAllCorners(CornerFamily.ROUNDED, cornerPx)
@@ -605,6 +757,8 @@ class NowPlayingFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        activeAudioSheet?.dismiss()
+        activeAudioSheet = null
         artworkJob?.cancel()
         artworkJob = null
         vinylSpinAnimator?.cancel()

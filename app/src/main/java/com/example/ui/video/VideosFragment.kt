@@ -192,6 +192,14 @@ class VideosFragment : Fragment() {
         binding.btnVideosViewMode.setOnClickListener { viewModel.toggleVideoViewMode() }
         binding.btnVideosMore.setOnClickListener { anchor -> showOverflowMenu(anchor, navigator) }
 
+        binding.btnVideosSafRegrant.setOnClickListener {
+            navigator?.launchVideoSafFolderPicker()
+        }
+        binding.btnVideosSafDismiss.setOnClickListener {
+            val revoked = viewModel.revokedVideoSafFolders.value
+            revoked.forEach { viewModel.removeVideoSafFolder(it.treeUri) }
+        }
+
         observeState(navigator)
         renderCurrentView(navigator)
     }
@@ -523,6 +531,23 @@ class VideosFragment : Fragment() {
                     }
                 }
                 launch {
+                    viewModel.revokedVideoSafFolders.collect { revoked ->
+                        if (revoked.isEmpty()) {
+                            binding.videosSafWarningCard.visibility = View.GONE
+                        } else {
+                            binding.videosSafWarningCard.visibility = View.VISIBLE
+                            val names = revoked.joinToString(", ") { it.displayName }
+                            binding.videosSafWarningTitle.text = if (revoked.size == 1) {
+                                "Permiso SAF perdido: ${revoked.first().displayName}"
+                            } else {
+                                "Permiso SAF perdido en ${revoked.size} carpetas"
+                            }
+                            binding.videosSafWarningDesc.text =
+                                "Android ya no mantiene acceso persistente a $names. Vuelve a elegir la carpeta para recuperar los vídeos o desvincúlala."
+                        }
+                    }
+                }
+                launch {
                     viewModel.engineSpec.collect { spec ->
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
                         videoAdapter.allowArtwork = spec.artworkAllowed
@@ -539,6 +564,9 @@ class VideosFragment : Fragment() {
                         binding.videosEmptyCard.glassTier = tier
                         binding.btnVideosGrantPermission.glassTier = tier
                         binding.btnVideosPickFolder.glassTier = tier
+                        binding.videosSafWarningCard.glassTier = tier
+                        binding.btnVideosSafRegrant.glassTier = tier
+                        binding.btnVideosSafDismiss.glassTier = tier
                         binding.tabVideoAll.glassTier = tier
                         binding.tabVideoFolders.glassTier = tier
                         binding.tabVideoRecent.glassTier = tier
@@ -558,6 +586,9 @@ class VideosFragment : Fragment() {
                         binding.videosEmptyCard.refreshPersonalization()
                         binding.btnVideosGrantPermission.refreshPersonalization()
                         binding.btnVideosPickFolder.refreshPersonalization()
+                        binding.videosSafWarningCard.refreshPersonalization()
+                        binding.btnVideosSafRegrant.refreshPersonalization()
+                        binding.btnVideosSafDismiss.refreshPersonalization()
                         binding.tabVideoAll.refreshPersonalization()
                         binding.tabVideoFolders.refreshPersonalization()
                         binding.tabVideoRecent.refreshPersonalization()

@@ -321,11 +321,13 @@ class AuroraPlaybackService : MediaSessionService() {
         setMediaNotificationProvider(notificationProvider)
 
         val sessionIntent = Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_NOW_PLAYING
+            putExtra(MainActivity.EXTRA_OPEN_NOW_PLAYING, true)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            0,
+            NOTIFICATION_ID,
             sessionIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -401,13 +403,18 @@ class AuroraPlaybackService : MediaSessionService() {
             refreshNotificationActions(app)
         }
 
-        // Keep notification action icons reactive to favorites, accent & gaming mode changes
+        // Keep notification action icons reactive to favorites (including initial state), accent & gaming mode
         serviceScope.launch {
+            var isFirstEmission = true
             app.musicRepository.favoriteUris
-                .drop(1)
+                .distinctUntilChanged()
                 .collect { favs ->
                     latestFavoriteUris = favs
-                    refreshNotificationActions(app, forceNotificationRebuild = true)
+                    refreshNotificationActions(
+                        app = app,
+                        forceNotificationRebuild = !isFirstEmission
+                    )
+                    isFirstEmission = false
                 }
         }
         serviceScope.launch {
@@ -510,20 +517,11 @@ class AuroraPlaybackService : MediaSessionService() {
     private fun buildCustomLayout(app: AuroraApplication): List<CommandButton> {
         val currentMediaId = exoPlayer?.currentMediaItem?.mediaId
         val isFav = currentMediaId != null && currentMediaId in latestFavoriteUris
-        val isGamingExtreme = app.gamingEngine.engineSpec.value.mode == AuroraEngineMode.GAMING_EXTREME
 
         val favButton = CommandButton.Builder()
             .setSessionCommand(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
             .setIconResId(if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border)
             .setDisplayName(getString(if (isFav) R.string.notif_action_unfavorite else R.string.notif_action_favorite))
-            .build()
-
-        val gamingButton = CommandButton.Builder()
-            .setSessionCommand(SessionCommand(CMD_TOGGLE_GAMING, Bundle.EMPTY))
-            .setIconResId(R.drawable.ic_bolt)
-            .setDisplayName(
-                getString(if (isGamingExtreme) R.string.notif_action_gaming_off else R.string.notif_action_gaming_on)
-            )
             .build()
 
         val stopButton = CommandButton.Builder()
@@ -532,7 +530,8 @@ class AuroraPlaybackService : MediaSessionService() {
             .setDisplayName(getString(R.string.notif_action_stop))
             .build()
 
-        return listOf(favButton, gamingButton, stopButton)
+        // 3 transport controls (Prev, Play/Pause, Next) + 2 custom buttons = 5 actions (MediaStyle cap)
+        return listOf(favButton, stopButton)
     }
 
     private fun refreshNotificationActions(

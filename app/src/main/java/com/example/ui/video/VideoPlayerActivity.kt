@@ -30,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -43,10 +44,13 @@ import androidx.media3.ui.SubtitleView
 import com.example.AuroraApplication
 import com.example.R
 import com.example.core.FormatUtils
+import com.example.core.SafPermissionHelper
 import com.example.databinding.ActivityVideoPlayerBinding
 import com.example.domain.model.VideoAspectMode
 import com.example.domain.model.VideoItem
 import com.example.domain.model.VideoOrientationMode
+import com.example.library.VideoMediaScanner
+import com.example.playback.VideoErrorType
 import com.example.playback.VideoPlayerController
 import com.example.playback.VideoPlayerUiState
 import com.example.ui.common.AuroraThemeColors
@@ -57,6 +61,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -82,28 +87,63 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var unlockPillJob: Job? = null
     private var feedbackJob: Job? = null
     private var launchIntentJob: Job? = null
+    private var metadataEnrichJob: Job? = null
     private var lastVideoHeaderKey: String? = null
     private var lastPipParamsKey: String? = null
     private var lastAppliedAspectMode: VideoAspectMode? = null
 
     private var restoredVideoUri: String? = null
+    private var restoredQueueIndex: Int = -1
     private var restoredPositionMs: Long = -1L
     private var restoredSpeed: Float? = null
     private var restoredSubtitlesEnabled: Boolean? = null
     private var restoredAspectOrdinal: Int = -1
     private var restoredTouchLocked: Boolean = false
     private var restoredManualLandscape: Boolean? = null
+    private var restoredQueueSessionId: String? = null
+    private var restoredExternalSubUri: String? = null
+    private var restoredExternalSubName: String? = null
+    private var activeQueueSessionId: String? = null
+    private var acquiredSessionId: String? = null
 
     private val subtitlePickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            SafPermissionHelper.takePersistableReadPermission(this, uri)
             val displayName = resolveUriDisplayName(uri)
             videoController.attachExternalSubtitle(uri, displayName)
             Snackbar.make(binding.root, "Subtítulo cargado: ${displayName ?: "archivo"}", Snackbar.LENGTH_SHORT).show()
+        }
+    }
+
+    private val safRegrantLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val granted = SafPermissionHelper.takePersistableReadPermission(this, uri)
+            if (!granted) {
+                Snackbar.make(
+                    binding.root,
+                    "No se pudo conservar el permiso persistente de esa carpeta.",
+                    Snackbar.LENGTH_LONG
+                ).show()
+                return@registerForActivityResult
+            }
+            lifecycleScope.launch {
+                app.preferences.addVideoSafFolder(uri.toString())
+                app.videoRepository.validateVideoSafAccess()
+                val curUri = videoController.state.value.video?.contentUri
+                if (!curUri.isNullOrBlank() && VideoMediaScanner(this@VideoPlayerActivity).isContentUriAccessible(curUri)) {
+                    videoController.retryCurrentPlayback()
+                } else {
+                    Snackbar.make(
+                        binding.root,
+                        "Carpeta añadida. Si el archivo sigue inaccesible, selecciona la carpeta exacta que lo contiene o pasa al siguiente.",
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
@@ -131,10 +171,26 @@ class VideoPlayerActivity : AppCompatActivity() {
             videoRepository = app.videoRepository,
             mediaCoordinator = app.mediaCoordinator,
             gamingModeController = app.gamingModeController
-        )
+        ).apply {
+            onQueuePlaybackUpdated = { index, activeUri, posMs ->
+                val sessionId = activeQueueSessionId
+                if (!sessionId.isNullOrBlank()) {
+                    app.appScope.launch {
+                        app.videoRepository.updatePlaybackQueuePosition(
+                            sessionId = sessionId,
+                            currentIndex = index,
+                            activeVideoUri = activeUri,
+                            positionMs = posMs
+                        )
+                    }
+                }
+            }
+        }
 
+        val hasSavedState = savedInstanceState != null
         if (savedInstanceState != null) {
             restoredVideoUri = savedInstanceState.getString(KEY_STATE_VIDEO_URI)
+            restoredQueueIndex = savedInstanceState.getInt(KEY_STATE_CURRENT_INDEX, -1)
             restoredPositionMs = savedInstanceState.getLong(KEY_STATE_POSITION_MS, -1L)
             if (savedInstanceState.containsKey(KEY_STATE_SPEED)) {
                 restoredSpeed = savedInstanceState.getFloat(KEY_STATE_SPEED, 1.0f)
@@ -147,6 +203,25 @@ class VideoPlayerActivity : AppCompatActivity() {
             if (savedInstanceState.containsKey(KEY_STATE_MANUAL_LANDSCAPE)) {
                 restoredManualLandscape = savedInstanceState.getBoolean(KEY_STATE_MANUAL_LANDSCAPE)
             }
+            restoredQueueSessionId = savedInstanceState.getString(KEY_STATE_QUEUE_SESSION_ID)
+            restoredExternalSubUri = savedInstanceState.getString(KEY_STATE_EXTERNAL_SUB_URI)
+            restoredExternalSubName = savedInstanceState.getString(KEY_STATE_EXTERNAL_SUB_NAME)
+        }
+
+        val initialPrefs = app.preferences.getInitialSnapshotBlocking()
+        val initialFallback = extractVideoFromIntent(intent)
+        val initialSavedLandscape = if (hasSavedState) restoredManualLandscape else null
+        if (initialSavedLandscape != null) {
+            isManualLandscape = initialSavedLandscape
+            setRequestedOrientationIfChanged(
+                if (initialSavedLandscape) {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                }
+            )
+        } else if (initialFallback != null) {
+            applyInitialOrientation(initialPrefs.videoOrientationMode, initialFallback)
         }
 
         setupSystemBarsAndInsets()
@@ -162,7 +237,12 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (restoredTouchLocked) {
             setTouchLocked(true)
         }
-        launchFromIntent(intent)
+        launchFromIntent(
+            launchIntent = intent,
+            isSavedStateRestore = hasSavedState,
+            isNewIntent = false,
+            applyOrientation = false
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -173,6 +253,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (!activeUri.isNullOrBlank()) {
             outState.putString(KEY_STATE_VIDEO_URI, activeUri)
         }
+        outState.putInt(KEY_STATE_CURRENT_INDEX, videoController.currentQueueIndex())
         val activePos = videoController.exoPlayer?.currentPosition?.coerceAtLeast(0L)
             ?: curState.positionMs
         outState.putLong(KEY_STATE_POSITION_MS, activePos)
@@ -181,6 +262,16 @@ class VideoPlayerActivity : AppCompatActivity() {
         outState.putInt(KEY_STATE_ASPECT_ORDINAL, curState.aspectMode.ordinal)
         outState.putBoolean(KEY_STATE_TOUCH_LOCKED, isTouchLocked)
         outState.putBoolean(KEY_STATE_MANUAL_LANDSCAPE, isManualLandscape)
+        val sessionToSave = activeQueueSessionId ?: intent?.getStringExtra(EXTRA_QUEUE_SESSION_ID)
+        if (!sessionToSave.isNullOrBlank()) {
+            outState.putString(KEY_STATE_QUEUE_SESSION_ID, sessionToSave)
+        }
+        videoController.currentExternalSubtitle()?.let { (subUri, subName) ->
+            outState.putString(KEY_STATE_EXTERNAL_SUB_URI, subUri.toString())
+            if (!subName.isNullOrBlank()) {
+                outState.putString(KEY_STATE_EXTERNAL_SUB_NAME, subName)
+            }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -198,7 +289,13 @@ class VideoPlayerActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        launchFromIntent(intent)
+        clearPendingRestoredState()
+        launchFromIntent(
+            launchIntent = intent,
+            isSavedStateRestore = false,
+            isNewIntent = true,
+            applyOrientation = true
+        )
     }
 
     override fun onStart() {
@@ -211,6 +308,21 @@ class VideoPlayerActivity : AppCompatActivity() {
         super.onStop()
         unregisterPipReceiverIfNeeded()
         videoController.syncCurrentProgressToRepository()
+        val sessionId = activeQueueSessionId
+        val activeUri = videoController.state.value.video?.contentUri
+        val activeIdx = videoController.currentQueueIndex()
+        val activePos = videoController.exoPlayer?.currentPosition?.coerceAtLeast(0L)
+            ?: videoController.state.value.positionMs
+        if (!sessionId.isNullOrBlank() && !activeUri.isNullOrBlank()) {
+            app.appScope.launch {
+                app.videoRepository.updatePlaybackQueuePosition(
+                    sessionId = sessionId,
+                    currentIndex = activeIdx,
+                    activeVideoUri = activeUri,
+                    positionMs = activePos
+                )
+            }
+        }
         if (!isInPictureInPictureModeSafely() && !isChangingConfigurations) {
             videoController.pause()
         }
@@ -224,12 +336,26 @@ class VideoPlayerActivity : AppCompatActivity() {
         unlockPillJob?.cancel()
         feedbackJob?.cancel()
         launchIntentJob?.cancel()
+        metadataEnrichJob?.cancel()
         unregisterPipReceiverIfNeeded()
         if (::binding.isInitialized) {
             binding.vpPlayerView.player = null
         }
         if (::videoController.isInitialized) {
             videoController.release()
+        }
+        if (::app.isInitialized) {
+            val sessionToRelease = acquiredSessionId ?: activeQueueSessionId ?: intent?.getStringExtra(EXTRA_QUEUE_SESSION_ID)
+            acquiredSessionId = null
+            if (!sessionToRelease.isNullOrBlank()) {
+                val deleteIfUnused = isFinishing && !isChangingConfigurations
+                app.appScope.launch {
+                    app.videoRepository.releasePlaybackQueueSession(
+                        sessionId = sessionToRelease,
+                        deleteIfUnused = deleteIfUnused
+                    )
+                }
+            }
         }
         super.onDestroy()
     }
@@ -375,6 +501,35 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.chipVpLock.setOnClickListener { setTouchLocked(true) }
         binding.btnVpUnlockOverlay.setOnClickListener { setTouchLocked(false) }
 
+        binding.btnVpErrorSaf.setOnClickListener {
+            val currentVideo = videoController.state.value.video
+            if (currentVideo?.isSafSource == true) {
+                safRegrantLauncher.launch(null)
+            } else {
+                val opened = runCatching {
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                        }
+                    )
+                }.isSuccess
+                if (!opened) {
+                    Snackbar.make(
+                        binding.root,
+                        "Abre los Ajustes de la aplicación y concede permiso de acceso a Vídeos.",
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+        binding.btnVpErrorRetry.setOnClickListener {
+            videoController.retryCurrentPlayback()
+            resetAutoHideTimer()
+        }
+        binding.btnVpErrorPrev.setOnClickListener {
+            videoController.playPreviousInQueue()
+            resetAutoHideTimer()
+        }
         binding.btnVpErrorClose.setOnClickListener { finish() }
         binding.btnVpErrorNext.setOnClickListener {
             if (!videoController.playNextInQueue()) {
@@ -511,15 +666,59 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchFromIntent(launchIntent: Intent) {
+    private fun clearPendingRestoredState() {
+        restoredVideoUri = null
+        restoredQueueIndex = -1
+        restoredPositionMs = -1L
+        restoredSpeed = null
+        restoredSubtitlesEnabled = null
+        restoredManualLandscape = null
+        restoredQueueSessionId = null
+        restoredExternalSubUri = null
+        restoredExternalSubName = null
+    }
+
+    private fun launchFromIntent(
+        launchIntent: Intent,
+        isSavedStateRestore: Boolean,
+        isNewIntent: Boolean,
+        applyOrientation: Boolean = true
+    ) {
         val fallbackItem = extractVideoFromIntent(launchIntent) ?: run {
             finish()
             return
         }
-        val queueUris = launchIntent.getStringArrayListExtra(EXTRA_QUEUE_URIS).orEmpty()
+        val queueSessionId = if (isNewIntent || !isSavedStateRestore) {
+            launchIntent.getStringExtra(EXTRA_QUEUE_SESSION_ID)
+        } else {
+            restoredQueueSessionId?.takeIf { it.isNotBlank() }
+                ?: launchIntent.getStringExtra(EXTRA_QUEUE_SESSION_ID)
+        }
+        val previousAcquired = acquiredSessionId
+        if (!queueSessionId.isNullOrBlank() && queueSessionId != previousAcquired) {
+            app.videoRepository.acquirePlaybackQueueSession(queueSessionId)
+            acquiredSessionId = queueSessionId
+        }
+        activeQueueSessionId = queueSessionId
+        if (!previousAcquired.isNullOrBlank() && previousAcquired != queueSessionId) {
+            app.appScope.launch {
+                app.videoRepository.releasePlaybackQueueSession(previousAcquired, deleteIfUnused = true)
+            }
+        }
         val startFromBeginning = launchIntent.getBooleanExtra(EXTRA_START_FROM_BEGINNING, false)
 
+        val savedVideoUriSnap = if (isSavedStateRestore && !isNewIntent) restoredVideoUri else null
+        val savedIndexSnap = if (isSavedStateRestore && !isNewIntent) restoredQueueIndex else -1
+        val savedPosSnap = if (isSavedStateRestore && !isNewIntent) restoredPositionMs else -1L
+        val savedSpeedSnap = if (isSavedStateRestore && !isNewIntent) restoredSpeed else null
+        val savedSubsSnap = if (isSavedStateRestore && !isNewIntent) restoredSubtitlesEnabled else null
+        val savedLandscapeSnap = if (isSavedStateRestore && !isNewIntent) restoredManualLandscape else null
+        val savedExtSubUriSnap = if (isSavedStateRestore && !isNewIntent) restoredExternalSubUri else null
+        val savedExtSubNameSnap = if (isSavedStateRestore && !isNewIntent) restoredExternalSubName else null
+        clearPendingRestoredState()
+
         launchIntentJob?.cancel()
+        metadataEnrichJob?.cancel()
         launchIntentJob = lifecycleScope.launch {
             val prefs = app.preferences.getSnapshot()
             seekSecondsSetting = prefs.videoSeekSeconds
@@ -530,52 +729,103 @@ class VideoPlayerActivity : AppCompatActivity() {
             binding.vpRewindSecondsBadge.text = seekSecondsSetting.toString()
             binding.vpForwardSecondsBadge.text = seekSecondsSetting.toString()
 
-            val matchingSaved = restoredVideoUri == fallbackItem.contentUri
-            val overridePos = if (matchingSaved && restoredPositionMs >= 0L) restoredPositionMs else null
-            val effectiveSpeed = if (matchingSaved) restoredSpeed ?: prefs.videoDefaultSpeed else prefs.videoDefaultSpeed
-            val effectiveSubs = if (matchingSaved) restoredSubtitlesEnabled ?: prefs.videoSubtitlesEnabled else prefs.videoSubtitlesEnabled
-            val savedLandscape = if (matchingSaved) restoredManualLandscape else null
-            restoredVideoUri = null
-            restoredPositionMs = -1L
-            restoredSpeed = null
-            restoredSubtitlesEnabled = null
-            restoredManualLandscape = null
-
-            if (savedLandscape != null) {
-                isManualLandscape = savedLandscape
-                requestedOrientation = if (savedLandscape) {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                }
+            val sessionData = if (!queueSessionId.isNullOrBlank()) {
+                app.videoRepository.resolvePlaybackQueueSession(queueSessionId)
             } else {
-                applyInitialOrientation(prefs.videoOrientationMode, fallbackItem)
+                null
+            }
+            val sessionUris = sessionData?.queueUris.orEmpty()
+            val knownVideos = app.videoRepository.videos.first()
+            val byUri = knownVideos.associateBy { it.contentUri }
+
+            val targetUri = when {
+                isSavedStateRestore && !isNewIntent ->
+                    savedVideoUriSnap?.takeIf { it.isNotBlank() }
+                        ?: sessionData?.activeVideoUri?.takeIf { it.isNotBlank() }
+                        ?: fallbackItem.contentUri
+                else -> fallbackItem.contentUri
+            }
+            val intentStartIdx = launchIntent.getIntExtra(EXTRA_START_INDEX, -1)
+            val desiredIndex = when {
+                isSavedStateRestore && !isNewIntent ->
+                    if (savedIndexSnap >= 0) savedIndexSnap else (sessionData?.currentIndex ?: -1)
+                intentStartIdx >= 0 -> intentStartIdx
+                sessionData != null -> sessionData.initialIndex
+                else -> -1
+            }
+
+            val overridePos = if (isSavedStateRestore && !isNewIntent) {
+                savedPosSnap.takeIf { it >= 0L } ?: sessionData?.positionMs?.takeIf { it > 0L }
+            } else {
+                null
+            }
+            val effectiveSpeed = savedSpeedSnap ?: prefs.videoDefaultSpeed
+            val effectiveSubs = savedSubsSnap ?: prefs.videoSubtitlesEnabled
+
+            fun enrichItemWithHistory(base: VideoItem): VideoItem {
+                val h = app.videoRepository.getCachedHistoryForVideo(base.contentUri)
+                return if (h != null) {
+                    base.copy(
+                        lastPositionMs = h.positionMs,
+                        isFavorite = h.isFavorite,
+                        isCompleted = h.isCompleted,
+                        lastPlayedAtMs = h.lastPlayedAtMs
+                    )
+                } else {
+                    base
+                }
+            }
+
+            val targetBaseItem = byUri[targetUri]
+                ?: if (targetUri == fallbackItem.contentUri) fallbackItem else buildFallbackQueueItem(targetUri)
+            val resolvedTargetItem = enrichItemWithHistory(targetBaseItem)
+
+            if (applyOrientation) {
+                if (savedLandscapeSnap != null) {
+                    isManualLandscape = savedLandscapeSnap
+                    setRequestedOrientationIfChanged(
+                        if (savedLandscapeSnap) {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        } else {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        }
+                    )
+                } else {
+                    applyInitialOrientation(prefs.videoOrientationMode, resolvedTargetItem)
+                }
             }
             applySubtitleScale(prefs.videoSubtitleScale)
 
-            val knownVideos = app.videoRepository.videos.first()
-            val byUri = knownVideos.associateBy { it.contentUri }
-            val cachedHistory = app.videoRepository.getCachedHistoryForVideo(fallbackItem.contentUri)
-            val baseItem = byUri[fallbackItem.contentUri] ?: fallbackItem
-            val resolvedItem = if (cachedHistory != null) {
-                baseItem.copy(
-                    lastPositionMs = cachedHistory.positionMs,
-                    isFavorite = cachedHistory.isFavorite,
-                    isCompleted = cachedHistory.isCompleted,
-                    lastPlayedAtMs = cachedHistory.lastPlayedAtMs
-                )
+            val queue: List<VideoItem>
+            val startIndex: Int
+            if (sessionUris.isNotEmpty()) {
+                val resolvedList = sessionUris.map { uri ->
+                    when {
+                        uri == resolvedTargetItem.contentUri -> resolvedTargetItem
+                        byUri[uri] != null -> enrichItemWithHistory(byUri.getValue(uri))
+                        uri == fallbackItem.contentUri -> enrichItemWithHistory(fallbackItem)
+                        else -> buildFallbackQueueItem(uri)
+                    }
+                }
+                val idxAtDesired = if (
+                    desiredIndex in resolvedList.indices &&
+                    resolvedList[desiredIndex].contentUri == resolvedTargetItem.contentUri
+                ) {
+                    desiredIndex
+                } else {
+                    resolvedList.indexOfFirst { it.contentUri == resolvedTargetItem.contentUri }
+                }
+                if (idxAtDesired >= 0) {
+                    queue = resolvedList
+                    startIndex = idxAtDesired
+                } else {
+                    queue = listOf(resolvedTargetItem) + resolvedList
+                    startIndex = 0
+                }
             } else {
-                baseItem
+                queue = listOf(resolvedTargetItem)
+                startIndex = 0
             }
-            val queue = if (queueUris.isNotEmpty()) {
-                queueUris.mapNotNull { uri ->
-                    if (uri == resolvedItem.contentUri) resolvedItem else byUri[uri]
-                }.ifEmpty { listOf(resolvedItem) }
-            } else {
-                listOf(resolvedItem)
-            }
-            val startIndex = queue.indexOfFirst { it.contentUri == resolvedItem.contentUri }
-                .coerceAtLeast(0)
 
             videoController.startPlayback(
                 videos = queue,
@@ -585,19 +835,42 @@ class VideoPlayerActivity : AppCompatActivity() {
                 subtitlesEnabled = effectiveSubs,
                 overridePositionMs = overridePos
             )
+            if (!savedExtSubUriSnap.isNullOrBlank()) {
+                runCatching {
+                    videoController.attachExternalSubtitle(Uri.parse(savedExtSubUriSnap), savedExtSubNameSnap)
+                }
+            }
             showHudTemporarily()
 
-            if (cachedHistory == null && byUri[fallbackItem.contentUri] == null) {
-                val persisted = app.videoRepository.getHistoryForVideo(resolvedItem.contentUri)
+            if (overridePos == null && !startFromBeginning &&
+                app.videoRepository.getCachedHistoryForVideo(resolvedTargetItem.contentUri) == null &&
+                byUri[resolvedTargetItem.contentUri] == null
+            ) {
+                val persisted = app.videoRepository.getHistoryForVideo(resolvedTargetItem.contentUri)
                 if (persisted != null) {
                     videoController.applyPersistedHistory(
-                        targetUri = resolvedItem.contentUri,
+                        targetUri = resolvedTargetItem.contentUri,
                         positionMs = persisted.positionMs,
                         durationMs = persisted.durationMs,
                         isFavorite = persisted.isFavorite,
                         isCompleted = persisted.isCompleted,
-                        allowResumeSeek = overridePos == null && !startFromBeginning
+                        allowResumeSeek = true
                     )
+                }
+            }
+
+            if (knownVideos.isEmpty() && sessionUris.size > 1) {
+                metadataEnrichJob = lifecycleScope.launch {
+                    withTimeoutOrNull(4_000L) {
+                        videoController.state.first {
+                            it.isFirstFrameRendered || it.errorMessage != null || it.isEnded
+                        }
+                    }
+                    runCatching { app.videoRepository.scanVideos(incremental = true) }
+                    val refreshed = app.videoRepository.videos.first()
+                    if (refreshed.isNotEmpty()) {
+                        videoController.enrichQueueMetadata(refreshed.associateBy { it.contentUri })
+                    }
                 }
             }
         }
@@ -638,6 +911,11 @@ class VideoPlayerActivity : AppCompatActivity() {
                         binding.chipVpLock.glassTier = tier
                         binding.vpGestureFeedbackCard.glassTier = tier
                         binding.vpErrorCard.glassTier = tier
+                        binding.btnVpErrorSaf.glassTier = tier
+                        binding.btnVpErrorRetry.glassTier = tier
+                        binding.btnVpErrorPrev.glassTier = tier
+                        binding.btnVpErrorNext.glassTier = tier
+                        binding.btnVpErrorClose.glassTier = tier
                         binding.btnVpUnlockOverlay.glassTier = tier
                     }
                 }
@@ -660,6 +938,11 @@ class VideoPlayerActivity : AppCompatActivity() {
                         binding.chipVpLock.refreshPersonalization()
                         binding.vpGestureFeedbackCard.refreshPersonalization()
                         binding.vpErrorCard.refreshPersonalization()
+                        binding.btnVpErrorSaf.refreshPersonalization()
+                        binding.btnVpErrorRetry.refreshPersonalization()
+                        binding.btnVpErrorPrev.refreshPersonalization()
+                        binding.btnVpErrorNext.refreshPersonalization()
+                        binding.btnVpErrorClose.refreshPersonalization()
                         binding.btnVpUnlockOverlay.refreshPersonalization()
                     }
                 }
@@ -678,8 +961,9 @@ class VideoPlayerActivity : AppCompatActivity() {
             0
         }
         val headerKey = "${video?.contentUri}|${video?.title}|$w|$h|${state.speed}|${state.subtitlesEnabled}|" +
-            "${diag?.externalSubtitleName}|${state.isPlaying}|${state.isBuffering}|${state.errorMessage}|" +
-            "${state.hasNext}|${state.aspectMode}|${state.subtitleTracks.size}|${state.audioTracks.size}|" +
+            "${diag?.externalSubtitleName}|${state.isPlaying}|${state.isBuffering}|${state.isAwaitingFirstFrame}|" +
+            "${state.isFirstFrameRendered}|${state.isEnded}|${state.errorType}|${state.errorMessage}|" +
+            "${state.hasPrevious}|${state.hasNext}|${state.aspectMode}|${state.subtitleTracks.size}|${state.audioTracks.size}|" +
             "${video?.isFavorite}|$sleepMinutesLeft|${state.sleepAfterCurrentVideo}"
 
         if (lastAppliedAspectMode != state.aspectMode) {
@@ -710,12 +994,17 @@ class VideoPlayerActivity : AppCompatActivity() {
             binding.btnVpPlayPause.setImageResource(
                 if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
             )
+            val awaitingFirstFrame = state.isAwaitingFirstFrame && !state.isFirstFrameRendered && !state.isEnded
             binding.vpBufferingSpinner.visibility =
-                if (state.isBuffering && state.errorMessage == null) View.VISIBLE else View.GONE
+                if ((state.isBuffering || awaitingFirstFrame) && state.errorMessage == null) View.VISIBLE else View.GONE
 
             if (state.errorMessage != null) {
                 binding.vpErrorCard.visibility = View.VISIBLE
                 binding.vpErrorText.text = state.errorMessage
+                binding.btnVpErrorSaf.visibility =
+                    if (state.errorType == VideoErrorType.PERMISSION_REVOKED) View.VISIBLE else View.GONE
+                binding.btnVpErrorRetry.visibility = View.VISIBLE
+                binding.btnVpErrorPrev.visibility = if (state.hasPrevious) View.VISIBLE else View.GONE
                 binding.btnVpErrorNext.visibility = if (state.hasNext) View.VISIBLE else View.GONE
             } else {
                 binding.vpErrorCard.visibility = View.GONE
@@ -831,20 +1120,26 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun setRequestedOrientationIfChanged(targetOrientation: Int) {
+        if (requestedOrientation != targetOrientation) {
+            requestedOrientation = targetOrientation
+        }
+    }
+
     private fun applyInitialOrientation(mode: VideoOrientationMode, video: VideoItem) {
         when (mode) {
             VideoOrientationMode.LANDSCAPE -> {
                 isManualLandscape = true
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                setRequestedOrientationIfChanged(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
             }
             VideoOrientationMode.PORTRAIT -> {
                 isManualLandscape = false
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                setRequestedOrientationIfChanged(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT)
             }
             VideoOrientationMode.AUTO -> {
                 val isWide = video.width > video.height && video.width > 0
                 isManualLandscape = isWide
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                setRequestedOrientationIfChanged(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
             }
         }
     }
@@ -852,11 +1147,13 @@ class VideoPlayerActivity : AppCompatActivity() {
     private fun toggleOrientation() {
         val currentOrient = resources.configuration.orientation
         isManualLandscape = currentOrient != Configuration.ORIENTATION_LANDSCAPE
-        requestedOrientation = if (isManualLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        }
+        setRequestedOrientationIfChanged(
+            if (isManualLandscape) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            }
+        )
         showTransientFeedback(
             R.drawable.ic_screen_rotation,
             if (isManualLandscape) "Horizontal" else "Vertical"
@@ -1180,18 +1477,55 @@ class VideoPlayerActivity : AppCompatActivity() {
         )
     }
 
+    private fun buildFallbackQueueItem(uri: String): VideoItem {
+        val hist = app.videoRepository.getCachedHistoryForVideo(uri)
+        val parsedLastSegment = runCatching { uri.toUri().lastPathSegment }.getOrNull()
+        val display = parsedLastSegment
+            ?.substringAfterLast('/')
+            ?.substringAfterLast(':')
+            ?.takeIf { it.isNotBlank() }
+            ?: "Vídeo"
+        val cleanTitle = hist?.title?.takeIf { it.isNotBlank() }
+            ?: display.substringBeforeLast('.').ifBlank { display }
+        val isSaf = uri.contains(".documents/", ignoreCase = true) ||
+            uri.contains("com.android.externalstorage", ignoreCase = true)
+        return VideoItem(
+            id = uri.hashCode().toLong(),
+            contentUri = uri,
+            title = cleanTitle,
+            displayName = display,
+            durationMs = hist?.durationMs ?: 0L,
+            sizeBytes = 0L,
+            width = 0,
+            height = 0,
+            mimeType = "",
+            folderPath = "",
+            folderName = if (isSaf) "SAF" else "",
+            dateAddedSec = 0L,
+            isSafSource = isSaf,
+            lastPositionMs = hist?.positionMs ?: 0L,
+            isFavorite = hist?.isFavorite ?: false,
+            isCompleted = hist?.isCompleted ?: false,
+            lastPlayedAtMs = hist?.lastPlayedAtMs ?: 0L
+        )
+    }
+
     private fun ArtworkBinderDp(dp: Int): Int =
         (dp * resources.displayMetrics.density).toInt()
 
     companion object {
         private const val ACTION_PIP_TOGGLE_PLAY = "com.example.action.VIDEO_PIP_TOGGLE_PLAY"
         private const val KEY_STATE_VIDEO_URI = "state_video_uri"
+        private const val KEY_STATE_CURRENT_INDEX = "state_current_index"
         private const val KEY_STATE_POSITION_MS = "state_position_ms"
         private const val KEY_STATE_SPEED = "state_speed"
         private const val KEY_STATE_SUBTITLES_ENABLED = "state_subtitles_enabled"
         private const val KEY_STATE_ASPECT_ORDINAL = "state_aspect_ordinal"
         private const val KEY_STATE_TOUCH_LOCKED = "state_touch_locked"
         private const val KEY_STATE_MANUAL_LANDSCAPE = "state_manual_landscape"
+        private const val KEY_STATE_QUEUE_SESSION_ID = "state_queue_session_id"
+        private const val KEY_STATE_EXTERNAL_SUB_URI = "state_external_sub_uri"
+        private const val KEY_STATE_EXTERNAL_SUB_NAME = "state_external_sub_name"
 
         const val EXTRA_VIDEO_ID = "extra_video_id"
         const val EXTRA_VIDEO_URI = "extra_video_uri"
@@ -1211,13 +1545,15 @@ class VideoPlayerActivity : AppCompatActivity() {
         const val EXTRA_VIDEO_IS_COMPLETED = "extra_video_is_completed"
         const val EXTRA_VIDEO_LAST_PLAYED_MS = "extra_video_last_played_ms"
         const val EXTRA_START_FROM_BEGINNING = "extra_start_from_beginning"
-        const val EXTRA_QUEUE_URIS = "extra_queue_uris"
+        const val EXTRA_QUEUE_SESSION_ID = "extra_queue_session_id"
+        const val EXTRA_START_INDEX = "extra_start_index"
 
         fun createIntent(
             context: Context,
             video: VideoItem,
             startFromBeginning: Boolean = false,
-            queueUris: List<String> = emptyList()
+            queueSessionId: String? = null,
+            startIndex: Int = -1
         ): Intent {
             return Intent(context, VideoPlayerActivity::class.java).apply {
                 putExtra(EXTRA_VIDEO_ID, video.id)
@@ -1238,8 +1574,11 @@ class VideoPlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_VIDEO_IS_COMPLETED, video.isCompleted)
                 putExtra(EXTRA_VIDEO_LAST_PLAYED_MS, video.lastPlayedAtMs)
                 putExtra(EXTRA_START_FROM_BEGINNING, startFromBeginning)
-                if (queueUris.isNotEmpty()) {
-                    putStringArrayListExtra(EXTRA_QUEUE_URIS, ArrayList(queueUris))
+                if (!queueSessionId.isNullOrBlank()) {
+                    putExtra(EXTRA_QUEUE_SESSION_ID, queueSessionId)
+                }
+                if (startIndex >= 0) {
+                    putExtra(EXTRA_START_INDEX, startIndex)
                 }
             }
         }

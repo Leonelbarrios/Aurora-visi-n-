@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.widget.ImageView
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.PlaybackException
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.room.Room
@@ -576,6 +577,313 @@ class Phase4VideoAndRoomTest {
             assertTrue(frag is VideosFragment)
         } finally {
             mainCtrl.pause().stop().destroy()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun `library albums tab uses grid layout manager and switches cleanly back to list`() {
+        val mainCtrl = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = mainCtrl.get()
+        try {
+            ShadowLooper.idleMainLooper()
+            activity.findViewById<android.view.View>(R.id.nav_library).performClick()
+            ShadowLooper.idleMainLooper()
+            val libFrag = activity.supportFragmentManager.findFragmentByTag("LIBRARY")!!
+            val libView = libFrag.requireView()
+            val rv = libView.findViewById<RecyclerView>(R.id.rv_library)
+
+            libView.findViewById<android.view.View>(R.id.tab_albums).performClick()
+            ShadowLooper.idleMainLooper()
+            assertTrue("Albums tab must use GridLayoutManager", rv.layoutManager is GridLayoutManager)
+
+            libView.findViewById<android.view.View>(R.id.tab_artists).performClick()
+            ShadowLooper.idleMainLooper()
+            assertTrue(
+                "Artists tab must restore LinearLayoutManager",
+                rv.layoutManager is LinearLayoutManager && rv.layoutManager !is GridLayoutManager
+            )
+        } finally {
+            mainCtrl.pause().stop().destroy()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun `two-stage video watchdog guards preparation, stalled first frame, decode errors, retry, and video switching`() {
+        val controller = VideoPlayerController(
+            context = app,
+            videoRepository = app.videoRepository,
+            mediaCoordinator = app.mediaCoordinator,
+            gamingModeController = null
+        )
+        try {
+            controller.prepareTimeoutMs = 100L
+            controller.firstFrameTimeoutMs = 100L
+            val clipA = sampleVideo(idx = 888, uri = "content://media/external/video/media/888", durationMs = 30_000L)
+            val clipB = sampleVideo(idx = 889, uri = "content://media/external/video/media/889", durationMs = 30_000L)
+
+            // 1. STATE_READY without onRenderedFirstFrame cancels prepare watchdog and starts first-frame watchdog
+            controller.startPlayback(
+                videos = listOf(clipA, clipB),
+                startIndex = 0,
+                startFromBeginning = true,
+                initialSpeed = 1.0f,
+                subtitlesEnabled = false
+            )
+            assertTrue(controller.isPrepareWatchdogActiveForTest())
+            assertFalse(controller.isFirstFrameWatchdogActiveForTest())
+            assertTrue(controller.state.value.isAwaitingFirstFrame)
+
+            controller.simulatePlaybackStateForTest(androidx.media3.common.Player.STATE_READY)
+            ShadowLooper.idleMainLooper()
+            assertFalse("Prepare watchdog must cancel on STATE_READY", controller.isPrepareWatchdogActiveForTest())
+            assertTrue("First-frame watchdog must start on STATE_READY when no frame rendered", controller.isFirstFrameWatchdogActiveForTest())
+            assertTrue(controller.state.value.isAwaitingFirstFrame)
+            assertFalse(controller.state.value.isFirstFrameRendered)
+
+            // 2. First-frame timeout triggers recoverable PLAYBACK_ERROR and stops spinner waiting flag
+            Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(140L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper()
+            assertEquals(VideoErrorType.PLAYBACK_ERROR, controller.state.value.errorType)
+            assertNotNull(controller.state.value.errorMessage)
+            assertFalse(controller.state.value.isPlaying)
+            assertFalse(controller.state.value.isBuffering)
+            assertFalse(controller.state.value.isAwaitingFirstFrame)
+            assertFalse(controller.isFirstFrameWatchdogActiveForTest())
+
+            // 3. Retry resets error & awaiting state, and onRenderedFirstFrame cancels Stage B before timeout
+            assertTrue(controller.retryCurrentPlayback())
+            assertEquals(VideoErrorType.NONE, controller.state.value.errorType)
+            assertNull(controller.state.value.errorMessage)
+            assertTrue(controller.state.value.isAwaitingFirstFrame)
+            assertTrue(controller.isPrepareWatchdogActiveForTest())
+
+            controller.simulatePlaybackStateForTest(androidx.media3.common.Player.STATE_READY)
+            Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(40L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            controller.simulateRenderedFirstFrameForTest()
+            ShadowLooper.idleMainLooper()
+            assertTrue(controller.state.value.isFirstFrameRendered)
+            assertFalse(controller.state.value.isAwaitingFirstFrame)
+            assertFalse(controller.isFirstFrameWatchdogActiveForTest())
+
+            Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(150L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper()
+            assertEquals(VideoErrorType.NONE, controller.state.value.errorType)
+
+            // 4. Decode error classifies UNSUPPORTED_FORMAT and cancels BOTH watchdogs
+            assertTrue(controller.retryCurrentPlayback())
+            controller.simulatePlaybackStateForTest(androidx.media3.common.Player.STATE_READY)
+            assertTrue(controller.isFirstFrameWatchdogActiveForTest())
+            val decodeEx = PlaybackException(
+                "Decoder failed",
+                null,
+                PlaybackException.ERROR_CODE_DECODING_FAILED
+            )
+            controller.simulatePlayerErrorForTest(decodeEx)
+            ShadowLooper.idleMainLooper()
+            assertEquals(VideoErrorType.UNSUPPORTED_FORMAT, controller.state.value.errorType)
+            assertFalse(controller.isPrepareWatchdogActiveForTest())
+            assertFalse(controller.isFirstFrameWatchdogActiveForTest())
+            assertFalse(controller.state.value.isAwaitingFirstFrame)
+
+            // 5. Switching video mid-watchdog invalidates old generation so expired timer does NOT break new video
+            controller.startPlayback(
+                videos = listOf(clipA, clipB),
+                startIndex = 0,
+                startFromBeginning = true,
+                initialSpeed = 1.0f,
+                subtitlesEnabled = false
+            )
+            controller.simulatePlaybackStateForTest(androidx.media3.common.Player.STATE_READY)
+            Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(60L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertTrue(controller.playNextInQueue())
+            assertEquals(clipB.contentUri, controller.state.value.video?.contentUri)
+
+            // Advance 60ms -> 120ms total since clipA started (> 100ms), only 60ms since clipB started (< 100ms)
+            Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(60L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper()
+            assertEquals(clipB.contentUri, controller.state.value.video?.contentUri)
+            assertEquals(VideoErrorType.NONE, controller.state.value.errorType)
+
+            controller.simulatePlaybackStateForTest(androidx.media3.common.Player.STATE_READY)
+            controller.simulateRenderedFirstFrameForTest()
+            assertTrue(controller.state.value.isFirstFrameRendered)
+            assertEquals(VideoErrorType.NONE, controller.state.value.errorType)
+        } finally {
+            controller.release()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun `video player activity hides spinner and surfaces recoverable error card when first-frame watchdog expires`() {
+        val clip1 = sampleVideo(idx = 901, uri = "content://media/external/video/media/901", durationMs = 25_000L)
+        val clip2 = sampleVideo(idx = 902, uri = "content://media/external/video/media/902", durationMs = 25_000L)
+        val sessionId = app.videoRepository.registerPlaybackQueue(listOf(clip1.contentUri, clip2.contentUri))
+        val intent = VideoPlayerActivity.createIntent(app, clip1, startFromBeginning = true, queueSessionId = sessionId)
+
+        val actCtrl = Robolectric.buildActivity(VideoPlayerActivity::class.java, intent).setup()
+        val activity = actCtrl.get()
+        try {
+            val controllerField = VideoPlayerActivity::class.java.getDeclaredField("videoController").apply {
+                isAccessible = true
+            }
+            val vc = controllerField.get(activity) as VideoPlayerController
+            awaitCondition { vc.state.value.video?.contentUri == clip1.contentUri }
+            vc.firstFrameTimeoutMs = 90L
+            vc.simulatePlaybackStateForTest(androidx.media3.common.Player.STATE_READY)
+            ShadowLooper.idleMainLooper()
+
+            assertEquals(
+                android.view.View.VISIBLE,
+                activity.findViewById<android.view.View>(R.id.vp_buffering_spinner).visibility
+            )
+
+            Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(150L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper()
+
+            assertEquals(VideoErrorType.PLAYBACK_ERROR, vc.state.value.errorType)
+            assertEquals(
+                android.view.View.GONE,
+                activity.findViewById<android.view.View>(R.id.vp_buffering_spinner).visibility
+            )
+            assertEquals(
+                android.view.View.VISIBLE,
+                activity.findViewById<android.view.View>(R.id.vp_error_card).visibility
+            )
+            assertEquals(
+                android.view.View.VISIBLE,
+                activity.findViewById<android.view.View>(R.id.btn_vp_error_retry).visibility
+            )
+            assertEquals(
+                android.view.View.VISIBLE,
+                activity.findViewById<android.view.View>(R.id.btn_vp_error_next).visibility
+            )
+
+            // Retry button restarts playback cleanly
+            activity.findViewById<android.view.View>(R.id.btn_vp_error_retry).performClick()
+            ShadowLooper.idleMainLooper()
+            assertEquals(VideoErrorType.NONE, vc.state.value.errorType)
+            assertEquals(
+                android.view.View.GONE,
+                activity.findViewById<android.view.View>(R.id.vp_error_card).visibility
+            )
+        } finally {
+            actCtrl.pause().stop().destroy()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun `full video queue exceeding 80 items preserves exact order, navigation across entire queue, and DataStore recovery after recreation`() = runBlocking {
+        val videos = (0 until 120).map { idx ->
+            val isSaf = idx % 10 == 0
+            val uri = if (isSaf) {
+                "content://com.android.externalstorage.documents/tree/primary%3AMovies/document/vid_$idx.mp4"
+            } else {
+                "content://media/external/video/media/$idx"
+            }
+            sampleVideo(idx = idx, uri = uri, title = "Video $idx", isSaf = isSaf)
+        }
+
+        // 1. Launching via MainActivity uses lightweight queueSessionId and NEVER puts URI lists in Intent
+        val mainCtrl = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val mainActivity = mainCtrl.get()
+        val launchedIntent: android.content.Intent
+        try {
+            ShadowLooper.idleMainLooper()
+            mainActivity.openVideoPlayer(videos[85], startFromBeginning = false, queue = videos)
+            var pendingIntent: android.content.Intent? = null
+            awaitCondition {
+                pendingIntent = Shadows.shadowOf(mainActivity).nextStartedActivity ?: pendingIntent
+                pendingIntent != null
+            }
+            launchedIntent = pendingIntent!!
+            val sessionId = launchedIntent.getStringExtra(VideoPlayerActivity.EXTRA_QUEUE_SESSION_ID)
+            assertFalse("Expected non-blank queue session ID", sessionId.isNullOrBlank())
+            assertFalse(
+                "Intent must not transfer full URI lists",
+                launchedIntent.hasExtra("extra_queue_uris")
+            )
+        } finally {
+            mainCtrl.pause().stop().destroy()
+            ShadowLooper.idleMainLooper()
+        }
+
+        // 2. VideoPlayerActivity navigates across ALL 120 items (past 80-item boundary both forward and backward)
+        val vpCtrl1 = Robolectric.buildActivity(VideoPlayerActivity::class.java, launchedIntent).setup()
+        val vpAct1 = vpCtrl1.get()
+        val savedBundle = Bundle()
+        try {
+            val controllerField = VideoPlayerActivity::class.java.getDeclaredField("videoController").apply {
+                isAccessible = true
+            }
+            val vc1 = controllerField.get(vpAct1) as VideoPlayerController
+            awaitCondition { vc1.state.value.video?.contentUri == videos[85].contentUri }
+            assertTrue(vc1.state.value.hasPrevious)
+            assertTrue(vc1.state.value.hasNext)
+
+            // Step forward past old 80-item cutoff all the way to index 119
+            for (expectedIdx in 86 until 120) {
+                assertTrue("Expected Next at index ${expectedIdx - 1}", vc1.playNextInQueue())
+                assertEquals(videos[expectedIdx].contentUri, vc1.state.value.video?.contentUri)
+            }
+            assertFalse("Last item (119) should have no Next", vc1.state.value.hasNext)
+
+            // Step back across SAF & MediaStore entries to index 0
+            for (expectedIdx in 118 downTo 0) {
+                assertTrue("Expected Previous at index ${expectedIdx + 1}", vc1.playPreviousInQueue())
+                assertEquals(videos[expectedIdx].contentUri, vc1.state.value.video?.contentUri)
+                if (expectedIdx % 10 == 0) {
+                    assertTrue("SAF flag must be preserved in queue", vc1.state.value.video?.isSafSource == true)
+                }
+            }
+            assertFalse("First item (0) should have no Previous", vc1.state.value.hasPrevious)
+
+            // Move back to index 50 and save instance state before simulated process/activity recreation
+            for (idx in 1..50) {
+                vc1.playNextInQueue()
+            }
+            assertEquals(videos[50].contentUri, vc1.state.value.video?.contentUri)
+            vpCtrl1.saveInstanceState(savedBundle)
+        } finally {
+            vpCtrl1.pause().stop().destroy()
+            ShadowLooper.idleMainLooper()
+        }
+
+        // 3. Flush DataStore and clear in-memory session cache to simulate cold process recreation
+        val repoImpl = app.videoRepository as com.example.data.repository.VideoRepositoryImpl
+        repoImpl.evictInMemoryQueueSessionsAfterFlushForTest()
+
+        // Recreate with saved Bundle -> queue of all 120 items must still recover cleanly from DataStore
+        val vpCtrl2 = Robolectric.buildActivity(VideoPlayerActivity::class.java, launchedIntent)
+            .create(savedBundle)
+            .start()
+            .resume()
+        val vpAct2 = vpCtrl2.get()
+        try {
+            val controllerField = VideoPlayerActivity::class.java.getDeclaredField("videoController").apply {
+                isAccessible = true
+            }
+            val vc2 = controllerField.get(vpAct2) as VideoPlayerController
+            awaitCondition { vc2.state.value.video?.contentUri == videos[50].contentUri }
+            assertTrue(vc2.state.value.hasPrevious)
+            assertTrue(vc2.state.value.hasNext)
+            for (expectedIdx in 51 until 120) {
+                assertTrue(vc2.playNextInQueue())
+                assertEquals(videos[expectedIdx].contentUri, vc2.state.value.video?.contentUri)
+            }
+            assertFalse(vc2.state.value.hasNext)
+        } finally {
+            vpAct2.finish()
+            vpCtrl2.pause().stop().destroy()
             ShadowLooper.idleMainLooper()
         }
     }

@@ -154,7 +154,9 @@ class AuroraRedesignRobolectricTest {
         val sheetView = sheet!!.requireView()
 
         assertNotNull(sheetView.findViewById<View>(R.id.cc_artwork))
-        assertNotNull(sheetView.findViewById<View>(R.id.cc_chip_timer))
+        assertNotNull(sheetView.findViewById<View>(R.id.cc_sleep_15))
+        assertNotNull(sheetView.findViewById<View>(R.id.cc_sleep_track_end))
+        assertNotNull(sheetView.findViewById<View>(R.id.cc_sleep_off))
 
         val extremeChip = sheetView.findViewById<GlassChip>(R.id.cc_chip_extreme)
         extremeChip.performClick()
@@ -542,34 +544,21 @@ class AuroraRedesignRobolectricTest {
             }
         }
 
-        // 1. Home header (both Premium & Gaming Extremo badge width) + permission card buttons
+        // 1. Home header (consolidated without duplicate gaming badge) + permission card buttons
         val homeView = activity.supportFragmentManager.findFragmentByTag("HOME")!!.requireView()
         forceLayoutAndAssertInsideScreen(
             homeView,
             R.id.home_header,
             R.id.btn_home_control_center,
             R.id.btn_home_settings,
-            R.id.home_gaming_badge,
             R.id.btn_grant_audio,
             R.id.btn_pick_saf_home
         )
-        homeView.findViewById<View>(R.id.home_gaming_badge).performClick()
-        ShadowLooper.idleMainLooper()
-        assertEquals("Gaming Extremo", homeView.findViewById<GlassChip>(R.id.home_gaming_badge).getLabel().toString())
-        forceLayoutAndAssertInsideScreen(
-            homeView,
-            R.id.home_header,
-            R.id.home_gaming_badge,
-            R.id.btn_home_control_center,
-            R.id.btn_home_settings
-        )
-        homeView.findViewById<View>(R.id.home_gaming_badge).performClick()
-        ShadowLooper.idleMainLooper()
 
         // Mini-player quick favorite toggle is wired
         assertNotNull(activity.findViewById<View>(R.id.mini_favorite))
 
-        // 2. Control Center sheet
+        // 2. Control Center sheet (consolidated sleep timer + focused utility row)
         activity.findViewById<View>(R.id.btn_home_control_center).performClick()
         ShadowLooper.idleMainLooper()
         val ccSheet = activity.supportFragmentManager
@@ -581,9 +570,10 @@ class AuroraRedesignRobolectricTest {
             R.id.cc_btn_play_pause,
             R.id.cc_btn_next,
             R.id.cc_sleep_status,
+            R.id.cc_sleep_track_end,
+            R.id.cc_sleep_off,
             R.id.cc_chip_eq,
-            R.id.cc_chip_timer,
-            R.id.cc_btn_library,
+            R.id.cc_btn_personalize,
             R.id.cc_btn_settings
         )
         ccSheet.dismissAllowingStateLoss()
@@ -637,22 +627,23 @@ class AuroraRedesignRobolectricTest {
         forceLayoutAndAssertInsideScreen(
             npView,
             R.id.btn_np_close,
-            R.id.btn_np_gaming_quick,
             R.id.btn_np_favorite,
             R.id.btn_np_queue,
+            R.id.np_artwork_frame,
             R.id.np_artwork,
             R.id.np_format_badge,
+            R.id.np_speed_badge,
             R.id.btn_np_shuffle,
             R.id.btn_np_prev,
             R.id.btn_np_play_pause,
             R.id.btn_np_next,
             R.id.btn_np_repeat,
-            R.id.np_volume_value,
             R.id.btn_np_eq,
             R.id.btn_np_timer,
+            R.id.btn_np_audio,
             R.id.btn_np_control_center
         )
-        assertEquals("100%", npView.findViewById<TextView>(R.id.np_volume_value).text.toString())
+        assertEquals("1.0x", npView.findViewById<TextView>(R.id.np_speed_badge).text.toString())
 
         // Verify Now Playing fits cleanly above the fold on 360x760dp (no vertical clipping of primary controls)
         npView.measure(
@@ -859,7 +850,7 @@ class AuroraRedesignRobolectricTest {
         ccSheet.dismissAllowingStateLoss()
         ShadowLooper.idleMainLooper()
 
-        // Now Playing horizontal volume bar & seekbar width > 0
+        // Now Playing Quick Audio sheet horizontal volume bar & seekbar width > 0
         activity.openNowPlayingScreen()
         ShadowLooper.idleMainLooper()
         val npView = activity.supportFragmentManager.findFragmentById(R.id.fragment_container)!!.requireView()
@@ -868,9 +859,21 @@ class AuroraRedesignRobolectricTest {
             View.MeasureSpec.makeMeasureSpec(themed.resources.displayMetrics.heightPixels, View.MeasureSpec.EXACTLY)
         )
         npView.layout(0, 0, widthPx, themed.resources.displayMetrics.heightPixels)
-        assertEquals(LinearLayout.HORIZONTAL, npView.findViewById<GlassCard>(R.id.np_volume_card).orientation)
-        assertTrue(npView.findViewById<View>(R.id.np_volume_seekbar).width > 0)
-        assertNotNull(npView.findViewById<View>(R.id.np_volume_icon))
+        assertTrue(npView.findViewById<View>(R.id.np_seekbar).width > 0)
+        npView.findViewById<View>(R.id.btn_np_audio).performClick()
+        ShadowLooper.idleMainLooper()
+        val audioSheetDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!
+        val audioSheetView = audioSheetDialog.findViewById<View>(R.id.np_audio_sheet_root)
+        audioSheetView.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(themed.resources.displayMetrics.heightPixels, View.MeasureSpec.AT_MOST)
+        )
+        audioSheetView.layout(0, 0, audioSheetView.measuredWidth, audioSheetView.measuredHeight)
+        assertTrue(audioSheetView.findViewById<View>(R.id.np_sheet_volume_seekbar).width > 0)
+        assertNotNull(audioSheetView.findViewById<View>(R.id.np_sheet_volume_icon))
+        assertEquals("100%", audioSheetView.findViewById<TextView>(R.id.np_sheet_volume_value).text.toString())
+        audioSheetDialog.dismiss()
+        ShadowLooper.idleMainLooper()
 
         // Settings Category shortened title fits within 360dp
         activity.openSettingsCategoryScreen(SettingsCategoryFragment.CAT_PLAYBACK)
@@ -1273,20 +1276,27 @@ class AuroraRedesignRobolectricTest {
         val mainActivity = mainController.get()
         ShadowLooper.idleMainLooper()
         mainActivity.openVideoPlayer(sampleVideo, startFromBeginning = false, queue = listOf(sampleVideo))
-        val launchedIntent = Shadows.shadowOf(mainActivity).nextStartedActivity
+        var launchedIntent: android.content.Intent? = null
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < deadline && launchedIntent == null) {
+            ShadowLooper.idleMainLooper()
+            launchedIntent = Shadows.shadowOf(mainActivity).nextStartedActivity
+            if (launchedIntent == null) Thread.sleep(15L)
+        }
         assertNotNull(launchedIntent)
         assertEquals(
             com.example.ui.video.VideoPlayerActivity::class.java.name,
-            launchedIntent.component?.className
+            launchedIntent!!.component?.className
         )
         mainController.pause().stop().destroy()
 
         // Launch VideoPlayerActivity directly
+        val sessionId = app.videoRepository.registerPlaybackQueue(listOf(sampleVideo.contentUri))
         val vpIntent = com.example.ui.video.VideoPlayerActivity.createIntent(
             context = app,
             video = sampleVideo,
             startFromBeginning = false,
-            queueUris = listOf(sampleVideo.contentUri)
+            queueSessionId = sessionId
         )
         val vpController = Robolectric.buildActivity(
             com.example.ui.video.VideoPlayerActivity::class.java,
@@ -1591,8 +1601,8 @@ class AuroraRedesignRobolectricTest {
         assertInside360dp(
             ccRoot,
             R.id.cc_video_quick_row,
-            R.id.cc_btn_library,
-            R.id.cc_btn_videos,
+            R.id.cc_chip_eq,
+            R.id.cc_btn_personalize,
             R.id.cc_btn_settings
         )
         ccSheet.dismissAllowingStateLoss()

@@ -427,7 +427,7 @@
                     android:id="@+id/cc_sleep_30"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:gravity="center"
                     app:glassText="30m" />
@@ -436,7 +436,7 @@
                     android:id="@+id/cc_sleep_45"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:gravity="center"
                     app:glassText="45m" />
@@ -445,23 +445,39 @@
                     android:id="@+id/cc_sleep_60"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:gravity="center"
                     app:glassText="60m" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/cc_sleep_track_end"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.4"
+                    android:gravity="center"
+                    app:glassIcon="@drawable/ic_timer"
+                    app:glassText="Fin de pista" />
 
                 <com.example.ui.glass.GlassChip
                     android:id="@+id/cc_sleep_off"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:gravity="center"
-                    app:glassText="Off" />
+                    app:glassText="Desactivar" />
             </LinearLayout>
         </com.example.ui.glass.GlassCard>
 
-        <!-- Bento 2x2 Quick Shortcuts -->
+        <!-- Focused System Utility Row (No duplicate tab navigation or second timer button) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -472,45 +488,19 @@
                 android:id="@+id/cc_chip_eq"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_weight="1"
+                android:layout_weight="1.15"
                 app:glassIcon="@drawable/ic_equalizer"
                 app:glassText="Ecualizador"
                 app:glassVariant="secondary" />
 
             <com.example.ui.glass.GlassButton
-                android:id="@+id/cc_chip_timer"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                app:glassIcon="@drawable/ic_timer"
-                app:glassText="Temporizador"
-                app:glassVariant="secondary" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <com.example.ui.glass.GlassButton
-                android:id="@+id/cc_btn_library"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                app:glassIcon="@drawable/ic_library"
-                app:glassText="Música"
-                app:glassVariant="secondary" />
-
-            <com.example.ui.glass.GlassButton
-                android:id="@+id/cc_btn_videos"
+                android:id="@+id/cc_btn_personalize"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                app:glassIcon="@drawable/ic_video"
-                app:glassText="Vídeos"
+                android:layout_weight="0.95"
+                app:glassIcon="@drawable/ic_brightness"
+                app:glassText="Diseño"
                 app:glassVariant="secondary" />
 
             <com.example.ui.glass.GlassButton
@@ -518,19 +508,10 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
-                android:layout_weight="1"
+                android:layout_weight="0.95"
                 app:glassIcon="@drawable/ic_settings"
                 app:glassText="Ajustes"
                 app:glassVariant="secondary" />
         </LinearLayout>
-
-        <com.example.ui.glass.GlassButton
-            android:id="@+id/cc_btn_personalize"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="8dp"
-            app:glassIcon="@drawable/ic_brightness"
-            app:glassText="Personalizar diseño completo"
-            app:glassVariant="secondary" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

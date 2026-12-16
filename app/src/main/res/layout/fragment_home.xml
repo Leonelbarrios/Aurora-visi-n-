@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- A. Minimal Top Bar: Brand + Gaming Quick Pill + Control Center + Settings -->
+        <!-- A. Clean Editorial Top Bar: Brand + Control Center + Settings -->
         <LinearLayout
             android:id="@+id/home_header"
             android:layout_width="match_parent"
@@ -43,14 +43,6 @@
                 android:text="AURORA"
                 android:textColor="?attr/auroraColorAccent"
                 android:textSize="15sp" />
-
-            <com.example.ui.glass.GlassChip
-                android:id="@+id/home_gaming_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                app:glassIcon="@drawable/ic_bolt"
-                app:glassText="Premium" />
 
             <com.example.ui.glass.GlassIconButton
                 android:id="@+id/btn_home_control_center"
@@ -478,7 +470,7 @@
             </LinearLayout>
         </com.example.ui.glass.GlassCard>
 
-        <!-- D. Quick Search Bar -->
+        <!-- D. Sleek Quick Search Pill (lightweight tonal row, not boxed card) -->
         <com.example.ui.glass.GlassCard
             android:id="@+id/btn_home_search_quick"
             android:layout_width="match_parent"
@@ -491,7 +483,8 @@
             android:minHeight="48dp"
             android:orientation="horizontal"
             android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp">
+            android:paddingVertical="10dp"
+            app:glassCompact="true">
 
             <ImageView
                 android:layout_width="18dp"
@@ -513,75 +506,13 @@
                 android:textSize="13sp" />
         </com.example.ui.glass.GlassCard>
 
-        <!-- D2. Personalization Studio Quick Banner -->
-        <com.example.ui.glass.GlassCard
-            android:id="@+id/btn_home_personalize"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="16dp"
-            android:layout_marginTop="10dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:minHeight="52dp"
-            android:orientation="horizontal"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp">
-
-            <ImageView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_badge_pill"
-                android:contentDescription="@null"
-                android:padding="7dp"
-                android:src="@drawable/ic_control_center"
-                app:tint="?attr/auroraColorAccent" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="10dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    style="@style/AuroraBodyText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Estudio de personalización"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/home_personalize_subtitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="@font/plus_jakarta_sans"
-                    android:maxLines="1"
-                    android:text="Acentos aurora, cristal, vinilo y splash cósmico"
-                    android:textColor="?attr/auroraColorTextSecondary"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:contentDescription="@null"
-                android:rotation="180"
-                android:src="@drawable/ic_back"
-                app:tint="?attr/auroraColorTextSecondary" />
-        </com.example.ui.glass.GlassCard>
-
-        <!-- E. Bento Quick Access: Favoritas + Carpetas -->
+        <!-- E. Lightweight Quick Access: Favoritas + Carpetas -->
         <LinearLayout
             android:id="@+id/home_quick_access_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="16dp"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal"
             android:visibility="gone">
 
@@ -593,16 +524,18 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:minHeight="64dp"
+                android:minHeight="56dp"
                 android:orientation="horizontal"
-                android:padding="12dp">
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                app:glassCompact="true">
 
                 <ImageView
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:background="@drawable/bg_circle_primary"
                     android:contentDescription="@null"
-                    android:padding="8dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_favorite"
                     app:tint="@color/aurora_soft_white" />
 
@@ -620,7 +553,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="Favoritas"
-                        android:textSize="14sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -645,16 +578,18 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:minHeight="64dp"
+                android:minHeight="56dp"
                 android:orientation="horizontal"
-                android:padding="12dp">
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                app:glassCompact="true">
 
                 <ImageView
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:background="@drawable/bg_circle_glass"
                     android:contentDescription="@null"
-                    android:padding="8dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_folder"
                     app:tint="?attr/auroraColorAccent" />
 
@@ -672,7 +607,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="Carpetas"
-                        android:textSize="14sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -808,5 +743,68 @@
             android:layout_marginTop="6dp"
             android:nestedScrollingEnabled="false"
             android:visibility="gone" />
+
+        <!-- K. Personalization Studio Entry (placed calmly after media discovery) -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/btn_home_personalize"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="16dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="52dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            app:glassCompact="true">
+
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_badge_pill"
+                android:contentDescription="@null"
+                android:padding="7dp"
+                android:src="@drawable/ic_control_center"
+                app:tint="?attr/auroraColorAccent" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Estudio de personalización"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/home_personalize_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:maxLines="1"
+                    android:text="Acentos aurora, cristal, vinilo y splash cósmico"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:rotation="180"
+                android:src="@drawable/ic_back"
+                app:tint="?attr/auroraColorTextSecondary" />
+        </com.example.ui.glass.GlassCard>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

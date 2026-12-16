@@ -7,12 +7,13 @@
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="9dp">
+    android:padding="6dp"
+    app:glassCompact="true">
 
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/card_artwork"
         android:layout_width="match_parent"
-        android:layout_height="112dp"
+        android:layout_height="120dp"
         android:background="@drawable/bg_artwork_frame"
         android:contentDescription="Portada de colección"
         android:scaleType="centerCrop"

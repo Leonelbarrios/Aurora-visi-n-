@@ -73,6 +73,8 @@ data class VideoPlayerUiState(
     val video: VideoItem? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
+    val isAwaitingFirstFrame: Boolean = false,
+    val isFirstFrameRendered: Boolean = false,
     val isEnded: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -107,18 +109,48 @@ class VideoPlayerController(
     private var player: ExoPlayer? = null
     private var pollJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var prepareWatchdogJob: Job? = null
+    private var firstFrameWatchdogJob: Job? = null
+    private var firstFrameWatchdogGeneration: Long = 0L
+    private var playbackGeneration: Long = 0L
+    private var currentPreparedUri: String? = null
     private var lastPeriodicPersistMs: Long = 0L
+
+    private var sawTracksChangedForCurrentGen: Boolean = false
+    private var sawVideoTrackInCurrentGen: Boolean = false
+    private var sawSupportedVideoTrackInCurrentGen: Boolean = false
+    private var sawAudioTrackInCurrentGen: Boolean = false
+    private var expectFirstFrameWatchdogForCurrentGen: Boolean = true
+
+    @VisibleForTesting
+    internal var prepareTimeoutMs: Long = DEFAULT_PREPARE_TIMEOUT_MS
+
+    @VisibleForTesting
+    internal var firstFrameTimeoutMs: Long = DEFAULT_FIRST_FRAME_TIMEOUT_MS
 
     private var queue: List<VideoItem> = emptyList()
     private var currentIndex: Int = 0
+    private var externalSubtitleUri: Uri? = null
     private var externalSubtitleConfig: MediaItem.SubtitleConfiguration? = null
     private var externalSubtitleLabel: String? = null
+
+    var onQueuePlaybackUpdated: ((index: Int, activeUri: String, positionMs: Long) -> Unit)? = null
 
     private val _state = MutableStateFlow(VideoPlayerUiState())
     val state: StateFlow<VideoPlayerUiState> = _state.asStateFlow()
 
     val exoPlayer: ExoPlayer?
         get() = player
+
+    fun currentQueueIndex(): Int = currentIndex
+
+    fun currentExternalSubtitle(): Pair<Uri, String?>? =
+        externalSubtitleUri?.let { it to externalSubtitleLabel }
+
+    private data class PlaybackTag(
+        val generation: Long,
+        val uri: String
+    )
 
     fun createPlayerIfNeeded(): ExoPlayer {
         player?.let { return it }
@@ -164,67 +196,234 @@ class VideoPlayerController(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val active = player ?: return
-            val pos = active.currentPosition.coerceAtLeast(0L)
-            val dur = active.duration.coerceAtLeast(_state.value.video?.durationMs ?: 0L)
-            _state.update {
-                it.copy(
-                    isPlaying = isPlaying,
-                    positionMs = pos,
-                    durationMs = dur,
-                    errorType = if (isPlaying) VideoErrorType.NONE else it.errorType,
-                    errorMessage = if (isPlaying) null else it.errorMessage
-                )
-            }
-            pushCoordinatorSummary()
-            if (isPlaying) {
-                restartPositionPoller()
-            } else {
-                pollJob?.cancel()
-                pollJob = null
-                persistProgressSnapshot(forceCompleted = false)
-            }
+            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+            handleIsPlayingChanged(
+                isPlaying = isPlaying,
+                expectedGeneration = tag?.generation ?: playbackGeneration,
+                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+            )
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val active = player ?: return
-            val ended = playbackState == Player.STATE_ENDED
-            val dur = active.duration.coerceAtLeast(_state.value.video?.durationMs ?: 0L)
-            val wasSleepEnd = ended && _state.value.sleepAfterCurrentVideo
-            _state.update {
-                it.copy(
-                    isBuffering = playbackState == Player.STATE_BUFFERING,
-                    isEnded = ended,
-                    durationMs = dur,
-                    sleepAfterCurrentVideo = if (wasSleepEnd) false else it.sleepAfterCurrentVideo
-                )
-            }
-            if (ended) {
-                persistProgressSnapshot(forceCompleted = true)
-                if (wasSleepEnd) {
-                    active.pause()
-                    pushCoordinatorSummary()
-                }
-            }
+            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+            handlePlaybackStateChanged(
+                playbackState = playbackState,
+                expectedGeneration = tag?.generation ?: playbackGeneration,
+                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+            )
+        }
+
+        override fun onRenderedFirstFrame() {
+            val active = player ?: return
+            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+            handleRenderedFirstFrame(
+                expectedGeneration = tag?.generation ?: playbackGeneration,
+                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+            )
         }
 
         override fun onTracksChanged(tracks: Tracks) {
-            updateTrackListsAndDiagnostics(tracks)
+            val active = player ?: return
+            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+            handleTracksChanged(
+                tracks = tracks,
+                expectedGeneration = tag?.generation ?: playbackGeneration,
+                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+            )
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val active = player ?: return
+            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+            handlePlayerError(
+                error = error,
+                expectedGeneration = tag?.generation ?: playbackGeneration,
+                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+            )
+        }
+    }
+
+    private fun matchesCurrentPlayback(expectedGeneration: Long, expectedUri: String?): Boolean {
+        if (expectedGeneration != playbackGeneration) return false
+        val targetUri = currentPreparedUri ?: return false
+        if (expectedUri != null && expectedUri != targetUri) return false
+        return _state.value.video?.contentUri == targetUri
+    }
+
+    private fun isAudioOnlyMedia(cur: VideoPlayerUiState): Boolean {
+        if (sawTracksChangedForCurrentGen) {
+            return !sawVideoTrackInCurrentGen && sawAudioTrackInCurrentGen
+        }
+        val v = cur.video ?: return false
+        return v.mimeType.startsWith("audio/", ignoreCase = true) && v.width == 0 && v.height == 0
+    }
+
+    private fun handleIsPlayingChanged(
+        isPlaying: Boolean,
+        expectedGeneration: Long,
+        expectedUri: String?
+    ) {
+        if (!matchesCurrentPlayback(expectedGeneration, expectedUri)) return
+        val active = player ?: return
+        val pos = active.currentPosition.coerceAtLeast(0L)
+        val dur = active.duration.coerceAtLeast(_state.value.video?.durationMs ?: 0L)
+        val canClearError = isPlaying && active.playbackState != Player.STATE_IDLE &&
+            (_state.value.errorMessage == null || _state.value.isFirstFrameRendered)
+        _state.update {
+            it.copy(
+                isPlaying = isPlaying,
+                positionMs = pos,
+                durationMs = dur,
+                errorType = if (canClearError) VideoErrorType.NONE else it.errorType,
+                errorMessage = if (canClearError) null else it.errorMessage
+            )
+        }
+        pushCoordinatorSummary()
+        if (isPlaying) {
+            restartPositionPoller()
+        } else {
             pollJob?.cancel()
             pollJob = null
-            val (type, message) = classifyPlaybackError(error)
-            _state.update {
-                it.copy(
-                    isPlaying = false,
-                    isBuffering = false,
-                    errorType = type,
-                    errorMessage = message
-                )
+            if (_state.value.errorMessage == null) {
+                persistProgressSnapshot(forceCompleted = false)
             }
-            pushCoordinatorSummary()
         }
+    }
+
+    private fun handlePlaybackStateChanged(
+        playbackState: Int,
+        expectedGeneration: Long,
+        expectedUri: String?
+    ) {
+        if (!matchesCurrentPlayback(expectedGeneration, expectedUri)) return
+        val active = player ?: return
+        val ended = playbackState == Player.STATE_ENDED
+        val ready = playbackState == Player.STATE_READY
+        val dur = active.duration.coerceAtLeast(_state.value.video?.durationMs ?: 0L)
+        val cur = _state.value
+
+        if (ready || ended) {
+            prepareWatchdogJob?.cancel()
+            prepareWatchdogJob = null
+        }
+        if (ended) {
+            cancelAllWatchdogs()
+            if (!cur.isFirstFrameRendered && !isAudioOnlyMedia(cur)) {
+                pollJob?.cancel()
+                pollJob = null
+                active.pause()
+                val (errType, errMsg) = if (sawTracksChangedForCurrentGen && sawVideoTrackInCurrentGen && !sawSupportedVideoTrackInCurrentGen) {
+                    VideoErrorType.UNSUPPORTED_FORMAT to
+                        "La pista de vídeo no es compatible o no se pudo decodificar en este dispositivo."
+                } else if (dur <= 0L) {
+                    VideoErrorType.PLAYBACK_ERROR to
+                        "El vídeo está vacío, tiene duración cero o no contiene fotogramas válidos. Puedes reintentar o pasar al siguiente."
+                } else {
+                    VideoErrorType.PLAYBACK_ERROR to
+                        "El vídeo finalizó sin mostrar ningún fotograma (archivo dañado o fallo de renderizado). Puedes reintentar o pasar al siguiente."
+                }
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        isAwaitingFirstFrame = false,
+                        isEnded = false,
+                        durationMs = dur,
+                        errorType = if (it.errorMessage != null) it.errorType else errType,
+                        errorMessage = it.errorMessage ?: errMsg
+                    )
+                }
+                pushCoordinatorSummary()
+                return
+            }
+        }
+
+        val wasSleepEnd = ended && cur.sleepAfterCurrentVideo
+        val awaitingFirstFrame = if (
+            ended ||
+            cur.isFirstFrameRendered ||
+            cur.errorMessage != null ||
+            !expectFirstFrameWatchdogForCurrentGen
+        ) {
+            false
+        } else {
+            cur.isAwaitingFirstFrame || ready || playbackState == Player.STATE_BUFFERING
+        }
+
+        _state.update {
+            it.copy(
+                isBuffering = playbackState == Player.STATE_BUFFERING && expectFirstFrameWatchdogForCurrentGen,
+                isAwaitingFirstFrame = awaitingFirstFrame,
+                isEnded = ended,
+                durationMs = dur,
+                sleepAfterCurrentVideo = if (wasSleepEnd) false else it.sleepAfterCurrentVideo
+            )
+        }
+
+        val targetUri = currentPreparedUri ?: cur.video?.contentUri
+        if (
+            ready &&
+            expectFirstFrameWatchdogForCurrentGen &&
+            !cur.isFirstFrameRendered &&
+            cur.errorMessage == null &&
+            !targetUri.isNullOrBlank()
+        ) {
+            startFirstFrameWatchdog(playbackGeneration, targetUri)
+        }
+
+        if (ended) {
+            persistProgressSnapshot(forceCompleted = true)
+            if (wasSleepEnd) {
+                active.pause()
+                pushCoordinatorSummary()
+            }
+        }
+    }
+
+    private fun handleRenderedFirstFrame(expectedGeneration: Long, expectedUri: String?) {
+        if (!matchesCurrentPlayback(expectedGeneration, expectedUri)) return
+        cancelAllWatchdogs()
+        _state.update {
+            it.copy(
+                isFirstFrameRendered = true,
+                isAwaitingFirstFrame = false,
+                isBuffering = false,
+                errorType = VideoErrorType.NONE,
+                errorMessage = null
+            )
+        }
+    }
+
+    private fun handleTracksChanged(
+        tracks: Tracks,
+        expectedGeneration: Long,
+        expectedUri: String?
+    ) {
+        if (!matchesCurrentPlayback(expectedGeneration, expectedUri)) return
+        updateTrackListsAndDiagnostics(tracks)
+    }
+
+    private fun handlePlayerError(
+        error: PlaybackException,
+        expectedGeneration: Long,
+        expectedUri: String?
+    ) {
+        if (!matchesCurrentPlayback(expectedGeneration, expectedUri)) return
+        cancelAllWatchdogs()
+        pollJob?.cancel()
+        pollJob = null
+        val (type, message) = classifyPlaybackError(error)
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                isAwaitingFirstFrame = false,
+                errorType = type,
+                errorMessage = message
+            )
+        }
+        pushCoordinatorSummary()
     }
 
     fun startPlayback(
@@ -233,13 +432,17 @@ class VideoPlayerController(
         startFromBeginning: Boolean,
         initialSpeed: Float,
         subtitlesEnabled: Boolean,
-        overridePositionMs: Long? = null
+        overridePositionMs: Long? = null,
+        preserveExternalSubtitle: Boolean = false
     ) {
         if (videos.isEmpty()) return
         queue = videos
         currentIndex = startIndex.coerceIn(0, videos.lastIndex)
-        externalSubtitleConfig = null
-        externalSubtitleLabel = null
+        if (!preserveExternalSubtitle) {
+            externalSubtitleUri = null
+            externalSubtitleConfig = null
+            externalSubtitleLabel = null
+        }
 
         val target = queue[currentIndex]
         val resumeMs = when {
@@ -267,9 +470,21 @@ class VideoPlayerController(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesEnabled)
             .build()
 
+        val generation = ++playbackGeneration
+        currentPreparedUri = target.contentUri
+        sawTracksChangedForCurrentGen = false
+        sawVideoTrackInCurrentGen = false
+        sawSupportedVideoTrackInCurrentGen = false
+        sawAudioTrackInCurrentGen = false
+        expectFirstFrameWatchdogForCurrentGen = true
+        cancelAllWatchdogs()
+
         _state.update {
             it.copy(
                 video = target,
+                isBuffering = true,
+                isAwaitingFirstFrame = true,
+                isFirstFrameRendered = false,
                 positionMs = resumeMs,
                 durationMs = target.durationMs,
                 speed = clampedSpeed,
@@ -282,11 +497,145 @@ class VideoPlayerController(
             )
         }
 
-        val item = buildMediaItem(target, null)
+        onQueuePlaybackUpdated?.invoke(currentIndex, target.contentUri, resumeMs)
+
+        val item = buildMediaItem(target, externalSubtitleConfig, generation)
         instance.setMediaItem(item, resumeMs)
         instance.prepare()
         instance.play()
+        startPrepareWatchdog(generation, target.contentUri)
         restartPositionPoller()
+    }
+
+    fun retryCurrentPlayback(): Boolean {
+        if (queue.isEmpty()) return false
+        val resumePos = _state.value.positionMs.coerceAtLeast(0L)
+        startPlayback(
+            videos = queue,
+            startIndex = currentIndex,
+            startFromBeginning = false,
+            initialSpeed = _state.value.speed,
+            subtitlesEnabled = _state.value.subtitlesEnabled,
+            overridePositionMs = resumePos,
+            preserveExternalSubtitle = true
+        )
+        return true
+    }
+
+    fun enrichQueueMetadata(resolvedByUri: Map<String, VideoItem>) {
+        if (queue.isEmpty() || resolvedByUri.isEmpty()) return
+        var activeUpdated: VideoItem? = null
+        val updatedQueue = queue.mapIndexed { idx, existing ->
+            val rich = resolvedByUri[existing.contentUri] ?: return@mapIndexed existing
+            val merged = existing.copy(
+                id = if (rich.id != 0L) rich.id else existing.id,
+                title = rich.title.ifBlank { existing.title },
+                displayName = rich.displayName.ifBlank { existing.displayName },
+                durationMs = if (existing.durationMs > 0L) existing.durationMs else rich.durationMs,
+                sizeBytes = if (existing.sizeBytes > 0L) existing.sizeBytes else rich.sizeBytes,
+                width = if (existing.width > 0) existing.width else rich.width,
+                height = if (existing.height > 0) existing.height else rich.height,
+                mimeType = existing.mimeType.ifBlank { rich.mimeType },
+                folderPath = existing.folderPath.ifBlank { rich.folderPath },
+                folderName = existing.folderName.ifBlank { rich.folderName },
+                dateAddedSec = if (existing.dateAddedSec > 0L) existing.dateAddedSec else rich.dateAddedSec
+            )
+            if (idx == currentIndex) {
+                activeUpdated = merged
+            }
+            merged
+        }
+        queue = updatedQueue
+        val activeItem = activeUpdated
+        if (activeItem != null) {
+            _state.update { state ->
+                val cur = state.video
+                if (cur != null && cur.contentUri == activeItem.contentUri) {
+                    state.copy(
+                        video = activeItem,
+                        durationMs = if (state.durationMs > 0L) state.durationMs else activeItem.durationMs
+                    )
+                } else {
+                    state
+                }
+            }
+        }
+    }
+
+    private fun cancelFirstFrameWatchdog() {
+        firstFrameWatchdogJob?.cancel()
+        firstFrameWatchdogJob = null
+        firstFrameWatchdogGeneration = 0L
+    }
+
+    private fun cancelAllWatchdogs() {
+        prepareWatchdogJob?.cancel()
+        prepareWatchdogJob = null
+        cancelFirstFrameWatchdog()
+    }
+
+    private fun startPrepareWatchdog(expectedGeneration: Long, expectedUri: String) {
+        prepareWatchdogJob?.cancel()
+        prepareWatchdogJob = uiScope.launch {
+            delay(prepareTimeoutMs)
+            if (playbackGeneration != expectedGeneration) return@launch
+            val cur = _state.value
+            val active = player
+            val stillSameVideo = cur.video?.contentUri == expectedUri
+            val stuckPreparing = !cur.isFirstFrameRendered &&
+                cur.errorMessage == null &&
+                (active == null || active.playbackState != Player.STATE_READY)
+            if (stillSameVideo && stuckPreparing) {
+                cancelAllWatchdogs()
+                pollJob?.cancel()
+                pollJob = null
+                active?.pause()
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        isAwaitingFirstFrame = false,
+                        errorType = VideoErrorType.PLAYBACK_ERROR,
+                        errorMessage = "El vídeo tardó demasiado en iniciar o el códec no respondió. Puedes reintentar o pasar al siguiente."
+                    )
+                }
+                pushCoordinatorSummary()
+            }
+        }
+    }
+
+    private fun startFirstFrameWatchdog(expectedGeneration: Long, expectedUri: String) {
+        if (firstFrameWatchdogGeneration == expectedGeneration && firstFrameWatchdogJob?.isActive == true) {
+            return
+        }
+        cancelFirstFrameWatchdog()
+        firstFrameWatchdogGeneration = expectedGeneration
+        firstFrameWatchdogJob = uiScope.launch {
+            delay(firstFrameTimeoutMs)
+            if (playbackGeneration != expectedGeneration) return@launch
+            val cur = _state.value
+            val active = player
+            val stillSameVideo = cur.video?.contentUri == expectedUri
+            val stuckWithoutFrame = !cur.isFirstFrameRendered &&
+                cur.errorMessage == null &&
+                !cur.isEnded
+            if (stillSameVideo && stuckWithoutFrame) {
+                cancelAllWatchdogs()
+                pollJob?.cancel()
+                pollJob = null
+                active?.pause()
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        isAwaitingFirstFrame = false,
+                        errorType = VideoErrorType.PLAYBACK_ERROR,
+                        errorMessage = "El vídeo se preparó pero no mostró ningún fotograma (fallo de renderizado o códec). Puedes reintentar o pasar al siguiente."
+                    )
+                }
+                pushCoordinatorSummary()
+            }
+        }
     }
 
     fun playNextInQueue(): Boolean {
@@ -345,6 +694,14 @@ class VideoPlayerController(
             }
             if (active.playbackState == Player.STATE_IDLE) {
                 active.prepare()
+            }
+            if (!_state.value.isFirstFrameRendered && active.playbackState != Player.STATE_ENDED) {
+                expectFirstFrameWatchdogForCurrentGen = true
+                _state.update { it.copy(isAwaitingFirstFrame = true) }
+                val targetUri = currentPreparedUri ?: _state.value.video?.contentUri
+                if (active.playbackState == Player.STATE_READY && !targetUri.isNullOrBlank()) {
+                    startFirstFrameWatchdog(playbackGeneration, targetUri)
+                }
             }
             active.play()
         }
@@ -481,20 +838,46 @@ class VideoPlayerController(
             .setLabel(cleanName)
             .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
             .build()
+        externalSubtitleUri = uri
         externalSubtitleConfig = subConfig
         externalSubtitleLabel = cleanName
 
-        val currentPos = active.currentPosition.coerceAtLeast(0L)
         val wasPlaying = active.isPlaying
+        val wasEnded = active.playbackState == Player.STATE_ENDED || _state.value.isEnded
+        val generation = ++playbackGeneration
+        currentPreparedUri = currentVideo.contentUri
+        sawTracksChangedForCurrentGen = false
+        sawVideoTrackInCurrentGen = false
+        sawSupportedVideoTrackInCurrentGen = false
+        sawAudioTrackInCurrentGen = false
+        expectFirstFrameWatchdogForCurrentGen = wasPlaying
+        cancelAllWatchdogs()
+        val currentPos = active.currentPosition.coerceAtLeast(0L)
         active.trackSelectionParameters = active.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .build()
-        active.setMediaItem(buildMediaItem(currentVideo, subConfig), currentPos)
+        _state.update {
+            it.copy(
+                subtitlesEnabled = true,
+                isPlaying = wasPlaying,
+                isBuffering = wasPlaying,
+                isAwaitingFirstFrame = wasPlaying,
+                isFirstFrameRendered = if (wasPlaying) false else it.isFirstFrameRendered,
+                isEnded = wasEnded,
+                errorType = VideoErrorType.NONE,
+                errorMessage = null
+            )
+        }
+        active.setMediaItem(buildMediaItem(currentVideo, subConfig, generation), currentPos)
         active.prepare()
-        if (wasPlaying) active.play()
-        _state.update { it.copy(subtitlesEnabled = true) }
+        if (wasPlaying) {
+            active.play()
+            startPrepareWatchdog(generation, currentVideo.contentUri)
+        } else {
+            active.pause()
+        }
     }
 
     fun updateFavoriteFlag(isFavorite: Boolean) {
@@ -534,11 +917,71 @@ class VideoPlayerController(
         playerListener.onPlayerError(error)
     }
 
+    @VisibleForTesting
+    internal fun simulatePlayerErrorForGenerationForTest(
+        error: PlaybackException,
+        generation: Long,
+        uri: String?
+    ) {
+        handlePlayerError(error, generation, uri)
+    }
+
+    @VisibleForTesting
+    internal fun simulatePlaybackStateForTest(playbackState: Int) {
+        playerListener.onPlaybackStateChanged(playbackState)
+    }
+
+    @VisibleForTesting
+    internal fun simulatePlaybackStateForGenerationForTest(
+        playbackState: Int,
+        generation: Long,
+        uri: String?
+    ) {
+        handlePlaybackStateChanged(playbackState, generation, uri)
+    }
+
+    @VisibleForTesting
+    internal fun simulateRenderedFirstFrameForTest() {
+        playerListener.onRenderedFirstFrame()
+    }
+
+    @VisibleForTesting
+    internal fun simulateRenderedFirstFrameForGenerationForTest(generation: Long, uri: String?) {
+        handleRenderedFirstFrame(generation, uri)
+    }
+
+    @VisibleForTesting
+    internal fun simulateTracksClassificationForTest(
+        hasVideoTrack: Boolean,
+        hasSupportedVideoTrack: Boolean,
+        hasAudioTrack: Boolean,
+        generation: Long = playbackGeneration,
+        uri: String? = currentPreparedUri
+    ) {
+        if (!matchesCurrentPlayback(generation, uri)) return
+        applyTrackClassification(hasVideoTrack, hasSupportedVideoTrack, hasAudioTrack)
+    }
+
+    @VisibleForTesting
+    internal fun currentPlaybackGenerationForTest(): Long = playbackGeneration
+
+    @VisibleForTesting
+    internal fun currentExternalSubtitleLabelForTest(): String? = externalSubtitleLabel
+
+    @VisibleForTesting
+    internal fun isFirstFrameWatchdogActiveForTest(): Boolean = firstFrameWatchdogJob?.isActive == true
+
+    @VisibleForTesting
+    internal fun isPrepareWatchdogActiveForTest(): Boolean = prepareWatchdogJob?.isActive == true
+
     fun syncCurrentProgressToRepository() {
         persistProgressSnapshot(forceCompleted = false)
     }
 
     fun release() {
+        playbackGeneration++
+        currentPreparedUri = null
+        cancelAllWatchdogs()
         pollJob?.cancel()
         pollJob = null
         sleepTimerJob?.cancel()
@@ -645,11 +1088,19 @@ class VideoPlayerController(
         var audioChannels = 0
         var audioSampleRate = 0
 
+        var hasAnyVideoTrack = false
+        var hasSupportedVideoTrack = false
+        var hasAnyAudioTrack = false
+
         for (group in tracks.groups) {
             when (group.type) {
                 C.TRACK_TYPE_VIDEO -> {
+                    hasAnyVideoTrack = true
                     for (i in 0 until group.length) {
                         val fmt = group.getTrackFormat(i)
+                        if (group.isTrackSupported(i) || group.isTrackSelected(i)) {
+                            hasSupportedVideoTrack = true
+                        }
                         if (group.isTrackSelected(i) || videoW == 0) {
                             if (fmt.width > 0) videoW = fmt.width
                             if (fmt.height > 0) videoH = fmt.height
@@ -660,6 +1111,7 @@ class VideoPlayerController(
                     }
                 }
                 C.TRACK_TYPE_AUDIO -> {
+                    hasAnyAudioTrack = true
                     for (i in 0 until group.length) {
                         val fmt = group.getTrackFormat(i)
                         val selected = group.isTrackSelected(i)
@@ -723,15 +1175,48 @@ class VideoPlayerController(
                 )
             )
         }
+        applyTrackClassification(hasAnyVideoTrack, hasSupportedVideoTrack, hasAnyAudioTrack)
+    }
+
+    private fun applyTrackClassification(
+        hasVideoTrack: Boolean,
+        hasSupportedVideoTrack: Boolean,
+        hasAudioTrack: Boolean
+    ) {
+        sawTracksChangedForCurrentGen = true
+        sawVideoTrackInCurrentGen = hasVideoTrack
+        sawSupportedVideoTrackInCurrentGen = hasSupportedVideoTrack
+        sawAudioTrackInCurrentGen = hasAudioTrack
+
+        val cur = _state.value
+        if (hasVideoTrack && !hasSupportedVideoTrack && !cur.isFirstFrameRendered && cur.errorMessage == null) {
+            cancelAllWatchdogs()
+            pollJob?.cancel()
+            pollJob = null
+            player?.pause()
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    isAwaitingFirstFrame = false,
+                    isEnded = false,
+                    errorType = VideoErrorType.UNSUPPORTED_FORMAT,
+                    errorMessage = "La pista de vídeo no es compatible o no se pudo decodificar en este dispositivo."
+                )
+            }
+            pushCoordinatorSummary()
+        }
     }
 
     private fun buildMediaItem(
         video: VideoItem,
-        subConfig: MediaItem.SubtitleConfiguration?
+        subConfig: MediaItem.SubtitleConfiguration?,
+        generation: Long
     ): MediaItem {
         val builder = MediaItem.Builder()
             .setMediaId(video.contentUri)
             .setUri(Uri.parse(video.contentUri))
+            .setTag(PlaybackTag(generation, video.contentUri))
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(video.title)
@@ -744,6 +1229,9 @@ class VideoPlayerController(
     }
 
     companion object {
+        const val DEFAULT_PREPARE_TIMEOUT_MS = 10_000L
+        const val DEFAULT_FIRST_FRAME_TIMEOUT_MS = 6_000L
+
         @VisibleForTesting
         internal fun classifyPlaybackError(error: PlaybackException): Pair<VideoErrorType, String> {
             var cause: Throwable? = error

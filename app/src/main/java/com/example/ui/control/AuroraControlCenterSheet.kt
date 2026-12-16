@@ -18,7 +18,6 @@ import com.example.gaming.AuroraEngineMode
 import com.example.presentation.MainViewModel
 import com.example.ui.common.AuroraHostNavigator
 import com.example.ui.glass.AuroraGlassTier
-import com.example.ui.glass.GlassDialog
 import com.example.ui.glass.GlassSheet
 import com.example.ui.video.VideoArtworkBinder
 import kotlinx.coroutines.flow.combine
@@ -76,7 +75,6 @@ class AuroraControlCenterSheet : GlassSheet() {
             dismiss()
             navigator?.openEqualizerScreen()
         }
-        binding.ccChipTimer.setOnClickListener { showTimerPickerDialog() }
 
         binding.ccChipPremium.setOnClickListener { viewModel.setEngineMode(AuroraEngineMode.PREMIUM_MODE) }
         binding.ccChipBalanced.setOnClickListener { viewModel.setEngineMode(AuroraEngineMode.GAMING_BALANCED) }
@@ -86,16 +84,9 @@ class AuroraControlCenterSheet : GlassSheet() {
         binding.ccSleep30.setOnClickListener { viewModel.startSleepTimer(30) }
         binding.ccSleep45.setOnClickListener { viewModel.startSleepTimer(45) }
         binding.ccSleep60.setOnClickListener { viewModel.startSleepTimer(60) }
+        binding.ccSleepTrackEnd.setOnClickListener { viewModel.toggleSleepAfterCurrentTrack() }
         binding.ccSleepOff.setOnClickListener { viewModel.cancelSleepTimer() }
 
-        binding.ccBtnLibrary.setOnClickListener {
-            dismiss()
-            navigator?.openLibraryScreen()
-        }
-        binding.ccBtnVideos.setOnClickListener {
-            dismiss()
-            navigator?.openVideosScreen()
-        }
         binding.ccBtnSettings.setOnClickListener {
             dismiss()
             navigator?.openSettingsScreen()
@@ -132,29 +123,6 @@ class AuroraControlCenterSheet : GlassSheet() {
         observeState()
     }
 
-    private fun showTimerPickerDialog() {
-        val labels = arrayOf(
-            "Al terminar pista actual",
-            "15 minutos",
-            "30 minutos",
-            "45 minutos",
-            "60 minutos",
-            "Desactivar"
-        )
-        val mins = intArrayOf(-1, 15, 30, 45, 60, 0)
-        GlassDialog.builder(requireContext())
-            .setTitle("Temporizador de apagado")
-            .setItems(labels) { _, which ->
-                when (val m = mins[which]) {
-                    -1 -> viewModel.toggleSleepAfterCurrentTrack()
-                    0 -> viewModel.cancelSleepTimer()
-                    else -> viewModel.startSleepTimer(m)
-                }
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
-    }
-
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -165,9 +133,6 @@ class AuroraControlCenterSheet : GlassSheet() {
                         binding.ccSlidersCard.glassTier = tier
                         binding.ccGamingCard.glassTier = tier
                         binding.ccChipEq.glassTier = tier
-                        binding.ccChipTimer.glassTier = tier
-                        binding.ccBtnLibrary.glassTier = tier
-                        binding.ccBtnVideos.glassTier = tier
                         binding.ccBtnSettings.glassTier = tier
                         binding.ccBtnPersonalize.glassTier = tier
                         binding.ccBtnPlayPause.glassTier = tier
@@ -184,6 +149,7 @@ class AuroraControlCenterSheet : GlassSheet() {
                         binding.ccSleep30.glassTier = tier
                         binding.ccSleep45.glassTier = tier
                         binding.ccSleep60.glassTier = tier
+                        binding.ccSleepTrackEnd.glassTier = tier
                         binding.ccSleepOff.glassTier = tier
                         binding.ccChipPremium.isSelected = spec.mode == AuroraEngineMode.PREMIUM_MODE
                         binding.ccChipBalanced.isSelected = spec.mode == AuroraEngineMode.GAMING_BALANCED
@@ -216,9 +182,6 @@ class AuroraControlCenterSheet : GlassSheet() {
                         binding.ccSlidersCard.refreshPersonalization()
                         binding.ccGamingCard.refreshPersonalization()
                         binding.ccChipEq.refreshPersonalization()
-                        binding.ccChipTimer.refreshPersonalization()
-                        binding.ccBtnLibrary.refreshPersonalization()
-                        binding.ccBtnVideos.refreshPersonalization()
                         binding.ccBtnSettings.refreshPersonalization()
                         binding.ccBtnPersonalize.refreshPersonalization()
                         binding.ccBtnPlayPause.refreshPersonalization()
@@ -234,6 +197,7 @@ class AuroraControlCenterSheet : GlassSheet() {
                         binding.ccSleep30.refreshPersonalization()
                         binding.ccSleep45.refreshPersonalization()
                         binding.ccSleep60.refreshPersonalization()
+                        binding.ccSleepTrackEnd.refreshPersonalization()
                         binding.ccSleepOff.refreshPersonalization()
                     }
                 }
@@ -289,13 +253,7 @@ class AuroraControlCenterSheet : GlassSheet() {
                             remaining > 0L -> "Apagado en ${FormatUtils.formatDuration(remaining)}"
                             else -> "Temporizador"
                         }
-                        binding.ccChipTimer.setText(
-                            when {
-                                pb.sleepAfterCurrentTrack -> "Fin pista"
-                                remaining > 0L -> FormatUtils.formatDuration(remaining)
-                                else -> "Temporizador"
-                            }
-                        )
+                        binding.ccSleepTrackEnd.isSelected = pb.sleepAfterCurrentTrack
                         binding.ccSleepOff.isSelected = remaining == 0L && !pb.sleepAfterCurrentTrack
                         binding.ccSleep15.isSelected = remaining in 1L..900_000L
                         binding.ccSleep30.isSelected = remaining in 900_001L..1_800_000L

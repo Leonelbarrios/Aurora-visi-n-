@@ -29,6 +29,9 @@ import com.example.presentation.MainViewModel
 import com.example.service.AuroraPlaybackService
 import com.example.ui.equalizer.EqualizerFragment
 import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -271,7 +274,14 @@ class AudioEnginePhase3Test {
             runBlocking {
                 val deadline = System.currentTimeMillis() + 2_000L
                 var snap = app.preferences.getSnapshot()
-                while ((!snap.shuffleEnabled || snap.lastTrackTitle != tracks[0].title) && System.currentTimeMillis() < deadline) {
+                while ((
+                        !snap.shuffleEnabled ||
+                            snap.repeatMode != AuroraRepeatMode.ALL ||
+                            kotlin.math.abs(snap.playerVolume - 0.65f) >= 0.01f ||
+                            kotlin.math.abs(snap.audioPlaybackSpeed - 1.25f) >= 0.01f ||
+                            snap.lastTrackTitle != tracks[0].title
+                        ) && System.currentTimeMillis() < deadline
+                ) {
                     ShadowLooper.idleMainLooper()
                     Thread.sleep(15L)
                     snap = app.preferences.getSnapshot()
@@ -464,6 +474,69 @@ class AudioEnginePhase3Test {
             assertTrue("switch_eq_enabled must re-enable after exiting Gaming Extreme", eqSwitch.isEnabled)
         } finally {
             activityController.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `concurrent shuffle and repeat persistence updates atomically without overwriting each other`() {
+        runBlocking {
+            app.preferences.setShuffleEnabled(false)
+            app.preferences.setRepeatMode(AuroraRepeatMode.OFF)
+
+            // Stress concurrent single-key mutations on Dispatchers.IO across 20 cycles
+            repeat(20) { cycle ->
+                val expectedShuffle = cycle % 2 == 0
+                val expectedRepeat = when (cycle % 3) {
+                    0 -> AuroraRepeatMode.ONE
+                    1 -> AuroraRepeatMode.ALL
+                    else -> AuroraRepeatMode.OFF
+                }
+                coroutineScope {
+                    launch(Dispatchers.IO) { app.preferences.setShuffleEnabled(expectedShuffle) }
+                    launch(Dispatchers.IO) { app.preferences.setRepeatMode(expectedRepeat) }
+                }
+                val snap = app.preferences.getSnapshot()
+                assertEquals("Shuffle lost in concurrent write cycle $cycle", expectedShuffle, snap.shuffleEnabled)
+                assertEquals("Repeat lost in concurrent write cycle $cycle", expectedRepeat, snap.repeatMode)
+            }
+        }
+
+        // Also verify simultaneous toggleShuffle + cycleRepeatMode through connected AuroraPlaybackController
+        runBlocking {
+            app.preferences.setShuffleEnabled(false)
+            app.preferences.setRepeatMode(AuroraRepeatMode.OFF)
+        }
+        val (serviceController, _) = bindRealService()
+        val controller = AuroraPlaybackController(app, app.preferences, GamingModeController(ArtworkCache(app)))
+        try {
+            controller.playTracks(sampleTracks(), 0, 0L)
+            awaitCondition { controller.state.value.isServiceConnected }
+
+            controller.toggleShuffle()
+            controller.cycleRepeatMode()
+            awaitCondition {
+                controller.state.value.shuffleEnabled &&
+                    controller.state.value.repeatMode == AuroraRepeatMode.ALL
+            }
+
+            runBlocking {
+                val deadline = System.currentTimeMillis() + 2_000L
+                var snap = app.preferences.getSnapshot()
+                while ((!snap.shuffleEnabled || snap.repeatMode != AuroraRepeatMode.ALL) &&
+                    System.currentTimeMillis() < deadline
+                ) {
+                    ShadowLooper.idleMainLooper()
+                    Thread.sleep(15L)
+                    snap = app.preferences.getSnapshot()
+                }
+                assertTrue("Shuffle preference must remain true", snap.shuffleEnabled)
+                assertEquals(AuroraRepeatMode.ALL, snap.repeatMode)
+            }
+        } finally {
+            controller.pause()
+            controller.disconnectIfIdle()
+            serviceController.destroy()
+            ShadowLooper.idleMainLooper()
         }
     }
 }

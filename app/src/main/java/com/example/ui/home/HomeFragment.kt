@@ -20,7 +20,6 @@ import com.example.domain.model.Playlist
 import com.example.domain.model.Track
 import com.example.domain.model.VideoCollection
 import com.example.domain.model.VideoItem
-import com.example.gaming.AuroraEngineMode
 import com.example.presentation.MainViewModel
 import com.example.ui.adapter.GroupAdapter
 import com.example.ui.adapter.HomeGroupCardAdapter
@@ -148,7 +147,6 @@ class HomeFragment : Fragment() {
         // A. Header actions & swipe down for Control Center
         binding.btnHomeControlCenter.setOnClickListener { navigator?.openControlCenter() }
         binding.btnHomeSettings.setOnClickListener { navigator?.openSettingsScreen() }
-        binding.homeGamingBadge.setOnClickListener { viewModel.toggleQuickGamingMode() }
 
         val headerSwipe = GestureDetector(
             requireContext(),
@@ -326,15 +324,6 @@ class HomeFragment : Fragment() {
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
                         binding.btnHomeControlCenter.glassTier = tier
                         binding.btnHomeSettings.glassTier = tier
-                        binding.homeGamingBadge.glassTier = tier
-                        binding.homeGamingBadge.isSelected = spec.mode != AuroraEngineMode.PREMIUM_MODE
-                        binding.homeGamingBadge.setLabel(
-                            when (spec.mode) {
-                                AuroraEngineMode.PREMIUM_MODE -> "Premium"
-                                AuroraEngineMode.GAMING_BALANCED -> "Equilibrado"
-                                AuroraEngineMode.GAMING_EXTREME -> "Gaming Extremo"
-                            }
-                        )
 
                         binding.btnHomeOpenMusic.glassTier = tier
                         binding.btnHomeOpenVideos.glassTier = tier
@@ -368,7 +357,6 @@ class HomeFragment : Fragment() {
                     viewModel.prefs.collect { prefs ->
                         binding.homePersonalizeSubtitle.text =
                             "${prefs.accentStyle.label} · ${prefs.backdropStyle.label} · ${prefs.artworkStyle.label}"
-                        binding.homeGamingBadge.refreshPersonalization()
                         binding.btnHomeOpenMusic.refreshPersonalization()
                         binding.btnHomeOpenVideos.refreshPersonalization()
                         binding.btnHomeSearchQuick.refreshPersonalization()

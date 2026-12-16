@@ -292,6 +292,59 @@
         </LinearLayout>
     </com.example.ui.glass.AuroraGlassCard>
 
+    <!-- SAF Revoked Permission Warning Banner -->
+    <com.example.ui.glass.AuroraGlassCard
+        android:id="@+id/videos_saf_warning_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/videos_saf_warning_title"
+            style="@style/AuroraDisplayTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Acceso SAF perdido"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/videos_saf_warning_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="12.5sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_videos_saf_regrant"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                app:glassText="Volver a elegir"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_videos_saf_dismiss"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                app:glassText="Quitar"
+                app:glassVariant="secondary" />
+        </LinearLayout>
+    </com.example.ui.glass.AuroraGlassCard>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_videos"
         android:layout_width="match_parent"

@@ -139,6 +139,7 @@ class AuroraPreferences(private val context: Context) {
         val VIDEO_PIP_ENABLED = booleanPreferencesKey("video_pip_enabled")
         val VIDEO_SAF_FOLDERS = stringSetPreferencesKey("video_saf_folders")
         val LAST_VIDEO_SCAN_MS = longPreferencesKey("last_video_scan_ms")
+        val VIDEO_QUEUE_SESSIONS = stringPreferencesKey("video_queue_sessions_json")
     }
 
     private val defaultVisualQuality: VisualQuality by lazy {
@@ -353,6 +354,14 @@ class AuroraPreferences(private val context: Context) {
         editPrefs { it[Keys.INTERRUPTION_POLICY] = policy.name }
     }
 
+    suspend fun setShuffleEnabled(enabled: Boolean) {
+        editPrefs { it[Keys.SHUFFLE] = enabled }
+    }
+
+    suspend fun setRepeatMode(repeatMode: AuroraRepeatMode) {
+        editPrefs { it[Keys.REPEAT_MODE] = repeatMode.name }
+    }
+
     suspend fun setPlaybackModes(shuffle: Boolean, repeatMode: AuroraRepeatMode) {
         editPrefs {
             it[Keys.SHUFFLE] = shuffle
@@ -477,6 +486,64 @@ class AuroraPreferences(private val context: Context) {
 
     suspend fun setLastVideoScanTimestamp(timestampMs: Long) {
         editPrefs { it[Keys.LAST_VIDEO_SCAN_MS] = timestampMs }
+    }
+
+    suspend fun readLegacyVideoQueueSessions(): List<Pair<String, List<String>>> {
+        val raw = dataStore.data.first()[Keys.VIDEO_QUEUE_SESSIONS]
+        return parseQueueSessions(raw)
+    }
+
+    suspend fun hasLegacyVideoQueueSessions(): Boolean {
+        return !dataStore.data.first()[Keys.VIDEO_QUEUE_SESSIONS].isNullOrBlank()
+    }
+
+    suspend fun clearLegacyVideoQueueSessions() {
+        editPrefs { prefs ->
+            prefs.remove(Keys.VIDEO_QUEUE_SESSIONS)
+        }
+    }
+
+    suspend fun seedLegacyVideoQueueSessionsForTest(sessions: List<Pair<String, List<String>>>) {
+        if (sessions.isEmpty()) return
+        editPrefs { prefs ->
+            prefs[Keys.VIDEO_QUEUE_SESSIONS] = encodeQueueSessions(sessions)
+        }
+    }
+
+    private fun parseQueueSessions(raw: String?): List<Pair<String, List<String>>> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id")
+                    val urisJson = obj.optJSONArray("uris") ?: continue
+                    if (id.isBlank()) continue
+                    val uris = buildList {
+                        for (j in 0 until urisJson.length()) {
+                            val u = urisJson.optString(j)
+                            if (u.isNotBlank()) add(u)
+                        }
+                    }
+                    if (uris.isNotEmpty()) add(id to uris)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeQueueSessions(sessions: List<Pair<String, List<String>>>): String {
+        val arr = org.json.JSONArray()
+        for ((id, uris) in sessions) {
+            val urisArr = org.json.JSONArray()
+            uris.forEach { urisArr.put(it) }
+            val obj = org.json.JSONObject().apply {
+                put("id", id)
+                put("uris", urisArr)
+            }
+            arr.put(obj)
+        }
+        return arr.toString()
     }
 
     private fun parseBands(raw: String?): List<Int> {

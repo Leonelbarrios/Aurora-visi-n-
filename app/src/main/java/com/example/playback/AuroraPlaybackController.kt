@@ -302,7 +302,7 @@ class AuroraPlaybackController(
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 _state.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
                 scope.launch(Dispatchers.IO) {
-                    preferences.setPlaybackModes(shuffleModeEnabled, _state.value.repeatMode)
+                    preferences.setShuffleEnabled(shuffleModeEnabled)
                 }
             }
 
@@ -314,7 +314,7 @@ class AuroraPlaybackController(
                 }
                 _state.update { it.copy(repeatMode = mapped) }
                 scope.launch(Dispatchers.IO) {
-                    preferences.setPlaybackModes(_state.value.shuffleEnabled, mapped)
+                    preferences.setRepeatMode(mapped)
                 }
             }
 

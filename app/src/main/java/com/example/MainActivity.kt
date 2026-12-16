@@ -2,6 +2,7 @@ package com.example
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -83,6 +84,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     private var lastIsFullScreen: Boolean = false
     private var lastMiniRenderKey: String? = null
     private val splashController = AuroraSplashController()
+    private var pendingOpenVideoJob: kotlinx.coroutines.Job? = null
     private val tabBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if (supportFragmentManager.backStackEntryCount == 0 && currentTab != TopTab.HOME) {
@@ -165,9 +167,18 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
             }
             updateNavHighlights()
             syncOverlayChromeVisibility()
+            if (shouldOpenNowPlayingFromIntent(intent)) {
+                splashController.cancel(binding.splashOverlay)
+                binding.splashOverlay.visibility = View.GONE
+                openNowPlayingScreen()
+            }
         } else {
             selectTopTab(TopTab.HOME)
-            if (!hasPlayedLaunchSplash) {
+            if (shouldOpenNowPlayingFromIntent(intent)) {
+                hasPlayedLaunchSplash = true
+                binding.splashOverlay.visibility = View.GONE
+                openNowPlayingScreen()
+            } else if (!hasPlayedLaunchSplash) {
                 hasPlayedLaunchSplash = true
                 splashController.start(
                     overlay = binding.splashOverlay,
@@ -187,6 +198,22 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         }
 
         observeAppState()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (shouldOpenNowPlayingFromIntent(intent)) {
+            splashController.cancel(binding.splashOverlay)
+            binding.splashOverlay.visibility = View.GONE
+            openNowPlayingScreen()
+        }
+    }
+
+    private fun shouldOpenNowPlayingFromIntent(source: Intent?): Boolean {
+        if (source == null) return false
+        return source.action == ACTION_OPEN_NOW_PLAYING ||
+            source.getBooleanExtra(EXTRA_OPEN_NOW_PLAYING, false)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -609,6 +636,12 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                         )
                     }
                 }
+
+                launch {
+                    viewModel.safStatusMessage.collect { msg ->
+                        Snackbar.make(binding.rootContainer, msg, Snackbar.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }
@@ -718,7 +751,34 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     }
 
     override fun openNowPlayingScreen() {
-        openSecondaryScreen(NowPlayingFragment(), "NOW_PLAYING")
+        val fm = supportFragmentManager
+        fm.executePendingTransactions()
+        (fm.findFragmentByTag(AuroraControlCenterSheet.TAG) as? androidx.fragment.app.DialogFragment)
+            ?.dismissAllowingStateLoss()
+
+        val existingInBackStack = (0 until fm.backStackEntryCount).any { idx ->
+            fm.getBackStackEntryAt(idx).name == TAG_NOW_PLAYING
+        }
+        val topVisible = fm.findFragmentById(R.id.fragment_container)
+        if (existingInBackStack) {
+            if (topVisible?.tag == TAG_NOW_PLAYING && topVisible.isVisible) {
+                return
+            }
+            fm.popBackStackImmediate(TAG_NOW_PLAYING, 0)
+            fm.executePendingTransactions()
+            fm.findFragmentByTag(TAG_NOW_PLAYING)?.let { existing ->
+                if (existing.isHidden) {
+                    fm.beginTransaction().show(existing).commitNowAllowingStateLoss()
+                }
+            }
+            syncOverlayChromeVisibility()
+            return
+        }
+
+        if (topVisible?.tag == TAG_NOW_PLAYING && topVisible.isVisible) {
+            return
+        }
+        openSecondaryScreen(NowPlayingFragment(), TAG_NOW_PLAYING)
     }
 
     override fun openEqualizerScreen() {
@@ -739,18 +799,51 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     override fun openVideoPlayer(
         video: VideoItem,
         startFromBeginning: Boolean,
-        queue: List<VideoItem>
+        queue: List<VideoItem>,
+        startIndex: Int
     ) {
         val resolvedQueue = queue.ifEmpty { viewModel.filteredVideos.value }
-        val uris = resolvedQueue.map { it.contentUri }.ifEmpty { listOf(video.contentUri) }
-        startActivity(
-            VideoPlayerActivity.createIntent(
-                context = this,
-                video = video,
-                startFromBeginning = startFromBeginning,
-                queueUris = uris
+            .ifEmpty { listOf(video) }
+        val resolvedStartIndex = when {
+            startIndex in resolvedQueue.indices && resolvedQueue[startIndex].contentUri == video.contentUri -> startIndex
+            else -> {
+                val byRef = resolvedQueue.indexOfFirst { it === video }
+                if (byRef >= 0) byRef
+                else resolvedQueue.indexOfFirst { it.contentUri == video.contentUri }.coerceAtLeast(0)
+            }
+        }
+        val uris = resolvedQueue.map { it.contentUri }
+        val app = application as AuroraApplication
+
+        pendingOpenVideoJob?.cancel()
+        pendingOpenVideoJob = lifecycleScope.launch {
+            val result = app.videoRepository.registerPlaybackQueueDurable(
+                queueUris = uris,
+                startIndex = resolvedStartIndex,
+                activeVideoUri = video.contentUri
             )
-        )
+            result.onSuccess { sessionId ->
+                if (!isFinishing && !isDestroyed) {
+                    startActivity(
+                        VideoPlayerActivity.createIntent(
+                            context = this@MainActivity,
+                            video = video,
+                            startFromBeginning = startFromBeginning,
+                            queueSessionId = sessionId,
+                            startIndex = resolvedStartIndex
+                        )
+                    )
+                }
+            }.onFailure {
+                if (!isFinishing && !isDestroyed) {
+                    Snackbar.make(
+                        binding.rootContainer,
+                        "No se pudo guardar la cola de reproducción. Inténtalo de nuevo.",
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
     }
 
     override fun navigateBack() {
@@ -762,6 +855,9 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     }
 
     companion object {
+        const val ACTION_OPEN_NOW_PLAYING = "com.example.action.OPEN_NOW_PLAYING"
+        const val EXTRA_OPEN_NOW_PLAYING = "extra_open_now_playing"
+        private const val TAG_NOW_PLAYING = "NOW_PLAYING"
         private const val STATE_CURRENT_TAB = "aurora_current_tab"
         @Volatile
         private var hasPlayedLaunchSplash = false

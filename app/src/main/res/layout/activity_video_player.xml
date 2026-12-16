@@ -107,13 +107,42 @@
             android:orientation="horizontal">
 
             <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_vp_error_saf"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:visibility="gone"
+                app:glassText="Dar permiso"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_vp_error_retry"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                app:glassText="Reintentar"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_vp_error_prev"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:visibility="gone"
+                app:glassText="Anterior"
+                app:glassVariant="secondary" />
+
+            <com.example.ui.glass.AuroraGlassButton
                 android:id="@+id/btn_vp_error_next"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_marginEnd="8dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 app:glassText="Siguiente"
-                app:glassVariant="primary" />
+                app:glassVariant="secondary" />
 
             <com.example.ui.glass.AuroraGlassButton
                 android:id="@+id/btn_vp_error_close"

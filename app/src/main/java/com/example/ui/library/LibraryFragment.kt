@@ -12,6 +12,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.R
 import com.example.databinding.FragmentLibraryBinding
@@ -47,6 +48,8 @@ class LibraryFragment : Fragment() {
     private var pendingGroupFilter: String? = null
     private var selectionMode: Boolean = false
     private val selectedUris = linkedSetOf<String>()
+    private var currentIsGridLayout: Boolean? = null
+    private var lastBottomInsetPx: Int = 0
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -421,6 +424,7 @@ class LibraryFragment : Fragment() {
         binding.libraryTabsScroll.visibility = if (inDrillDown) View.GONE else View.VISIBLE
 
         if (inDrillDown) {
+            ensureLibraryLayout(useGrid = false)
             val transformed = viewModel.applyLibraryTransform(drillDownTracks)
             binding.libraryTitle.text = drillDownTitle
             binding.libraryCount.text = "${transformed.size} canciones · ${viewModel.librarySortOrder.value.label}"
@@ -438,6 +442,7 @@ class LibraryFragment : Fragment() {
 
         when (currentTab) {
             Tab.ALL, Tab.SONGS, Tab.FAVORITES -> {
+                ensureLibraryLayout(useGrid = false)
                 val tracks = activeTrackList()
                 val sourceSuffix = if (viewModel.librarySourceFilter.value != LibrarySourceFilter.ALL) {
                     " · ${viewModel.librarySourceFilter.value.label}"
@@ -470,7 +475,7 @@ class LibraryFragment : Fragment() {
                             tracks = al.tracks
                         )
                     }
-                showGroupList(items, "${items.size} álbumes")
+                showGroupList(items, "${items.size} álbumes", useGrid = true)
             }
             Tab.ARTISTS -> {
                 val q = viewModel.libraryQuery.value.trim().lowercase()
@@ -487,7 +492,7 @@ class LibraryFragment : Fragment() {
                             tracks = a.tracks
                         )
                     }
-                showGroupList(items, "${items.size} artistas")
+                showGroupList(items, "${items.size} artistas", useGrid = false)
             }
             Tab.FOLDERS -> {
                 val q = viewModel.libraryQuery.value.trim().lowercase()
@@ -503,12 +508,36 @@ class LibraryFragment : Fragment() {
                             tracks = f.tracks
                         )
                     }
-                showGroupList(items, "${items.size} carpetas")
+                showGroupList(items, "${items.size} carpetas", useGrid = false)
             }
         }
     }
 
-    private fun showGroupList(items: List<LibraryGroupItem>, countText: String) {
+    private fun ensureLibraryLayout(useGrid: Boolean) {
+        if (_binding == null) return
+        if (currentIsGridLayout != useGrid || binding.rvLibrary.layoutManager == null) {
+            currentIsGridLayout = useGrid
+            binding.rvLibrary.layoutManager = if (useGrid) {
+                val spans = if (resources.configuration.screenWidthDp >= 600) 3 else 2
+                GridLayoutManager(requireContext(), spans)
+            } else {
+                LinearLayoutManager(requireContext())
+            }
+            applyLibraryListPadding()
+        }
+        groupAdapter.isGridMode = useGrid
+    }
+
+    private fun applyLibraryListPadding() {
+        if (_binding == null) return
+        val horizPad = if (currentIsGridLayout == true) ArtworkBinder.dp(requireContext(), 11) else 0
+        val minPad = ArtworkBinder.dp(requireContext(), 96)
+        val bottomPad = maxOf(lastBottomInsetPx + ArtworkBinder.dp(requireContext(), 10), minPad)
+        binding.rvLibrary.setPadding(horizPad, 0, horizPad, bottomPad)
+    }
+
+    private fun showGroupList(items: List<LibraryGroupItem>, countText: String, useGrid: Boolean) {
+        ensureLibraryLayout(useGrid = useGrid)
         binding.libraryCount.text = countText
         binding.libraryActionsBar.visibility = View.GONE
         if (binding.rvLibrary.adapter !== groupAdapter) {
@@ -627,8 +656,8 @@ class LibraryFragment : Fragment() {
                 }
                 launch {
                     viewModel.bottomChromeInsetPx.collect { insetPx ->
-                        val minPad = ArtworkBinder.dp(requireContext(), 96)
-                        binding.rvLibrary.setPadding(0, 0, 0, maxOf(insetPx + ArtworkBinder.dp(requireContext(), 10), minPad))
+                        lastBottomInsetPx = insetPx
+                        applyLibraryListPadding()
                     }
                 }
                 launch { viewModel.librarySourceFilter.collect { renderCurrentView() } }
@@ -661,6 +690,7 @@ class LibraryFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        currentIsGridLayout = null
         _binding = null
     }
 

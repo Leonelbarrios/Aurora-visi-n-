@@ -61,15 +61,21 @@ class AuroraUiRobolectricTest {
         val homeFragment = activity.supportFragmentManager.findFragmentByTag("HOME")
         assertTrue(homeFragment is HomeFragment && homeFragment.isVisible)
 
-        // Toggle Aurora Gaming badge from Premium -> Gaming Extremo
-        val gamingBadge = activity.findViewById<GlassChip>(R.id.home_gaming_badge)
-        assertNotNull(gamingBadge)
-        assertTrue(gamingBadge.performClick())
+        // Switch gaming mode via Control Center (no duplicate badge in Home header)
+        activity.findViewById<View>(R.id.btn_home_control_center).performClick()
+        ShadowLooper.idleMainLooper()
+        val ccSheet = activity.supportFragmentManager
+            .findFragmentByTag(com.example.ui.control.AuroraControlCenterSheet.TAG) as com.example.ui.control.AuroraControlCenterSheet
+        val extremeChip = ccSheet.requireView().findViewById<GlassChip>(R.id.cc_chip_extreme)
+        assertNotNull(extremeChip)
+        assertTrue(extremeChip.performClick())
         ShadowLooper.idleMainLooper()
         assertEquals(
             AuroraEngineMode.GAMING_EXTREME,
             (app as AuroraApplication).gamingEngine.engineSpec.value.mode
         )
+        ccSheet.dismissAllowingStateLoss()
+        ShadowLooper.idleMainLooper()
 
         // Navigate to Library
         activity.findViewById<View>(R.id.nav_library).performClick()
@@ -165,16 +171,31 @@ class AuroraUiRobolectricTest {
         assertTrue(npFrag is NowPlayingFragment)
         assertNotNull((npFrag as NowPlayingFragment).requireView().findViewById<TextView>(R.id.np_time_remaining))
 
-        // Switch to Gaming Extreme and verify minimal controls (artwork + volume hidden)
-        val gamingQuickBtn = npFrag.requireView().findViewById<GlassChip>(R.id.btn_np_gaming_quick)
-        assertNotNull(gamingQuickBtn)
+        // Open Quick Audio sheet from Now Playing bottom bar and verify controls
+        val audioSheetBtn = npFrag.requireView().findViewById<View>(R.id.btn_np_audio)
+        assertNotNull(audioSheetBtn)
         assertEquals(AuroraEngineMode.PREMIUM_MODE, auroraApp.gamingEngine.engineSpec.value.mode)
-        assertTrue(gamingQuickBtn.hasOnClickListeners())
-        assertTrue(gamingQuickBtn.performClick())
+        assertTrue(audioSheetBtn.performClick())
         ShadowLooper.idleMainLooper()
+        val sheetDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertNotNull(sheetDialog)
+        assertEquals("100%", sheetDialog!!.findViewById<TextView>(R.id.np_sheet_volume_value).text.toString())
+        sheetDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        // Switch to Gaming Extreme via Control Center and verify minimal controls (artwork + audio sheet hidden)
+        npFrag.requireView().findViewById<View>(R.id.btn_np_control_center).performClick()
+        ShadowLooper.idleMainLooper()
+        val ccSheet = activity.supportFragmentManager
+            .findFragmentByTag(com.example.ui.control.AuroraControlCenterSheet.TAG) as com.example.ui.control.AuroraControlCenterSheet
+        assertTrue(ccSheet.requireView().findViewById<GlassChip>(R.id.cc_chip_extreme).performClick())
+        ShadowLooper.idleMainLooper()
+        ccSheet.dismissAllowingStateLoss()
+        ShadowLooper.idleMainLooper()
+
         assertEquals(AuroraEngineMode.GAMING_EXTREME, auroraApp.gamingEngine.engineSpec.value.mode)
-        assertEquals(View.GONE, npFrag.requireView().findViewById<View>(R.id.np_artwork).visibility)
-        assertEquals(View.GONE, npFrag.requireView().findViewById<View>(R.id.np_volume_card).visibility)
+        assertEquals(View.GONE, npFrag.requireView().findViewById<View>(R.id.np_artwork_frame).visibility)
+        assertEquals(View.GONE, npFrag.requireView().findViewById<View>(R.id.btn_np_audio).visibility)
         controller.pause().stop().destroy()
     }
 
