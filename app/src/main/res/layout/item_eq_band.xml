@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.example.ui.glass.GlassCard xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
+    android:background="@drawable/bg_surface_group"
+    android:elevation="@dimen/aurora_elevation_flat"
     android:orientation="vertical"
     android:paddingHorizontal="14dp"
     android:paddingVertical="10dp">
@@ -14,18 +16,17 @@
 
         <TextView
             android:id="@+id/band_freq"
-            style="@style/AuroraBodyText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/band_db"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="@font/plus_jakarta_sans"
+            android:textAppearance="@style/TextAppearance.Aurora.Timecode"
             android:textColor="?attr/auroraColorAccent"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -34,6 +35,6 @@
     <com.example.ui.glass.GlassSlider
         android:id="@+id/band_seekbar"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="@dimen/aurora_touch_target_min"
         android:layout_marginTop="4dp" />
-</com.example.ui.glass.GlassCard>
+</LinearLayout>

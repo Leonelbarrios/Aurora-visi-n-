@@ -16,9 +16,13 @@
         <attr name="glassSelected" format="boolean" />
         <attr name="glassCompact" format="boolean" />
     </declare-styleable>
+
+    <!-- Canvas & Surface Hierarchy Color Tokens -->
     <attr name="auroraColorCanvas" format="color" />
+    <attr name="auroraColorCanvasSecondary" format="color" />
     <attr name="auroraColorCanvasGlowTop" format="color" />
     <attr name="auroraColorCanvasGlowMid" format="color" />
+    <attr name="auroraColorSurfaceGroup" format="color" />
     <attr name="auroraColorCard" format="color" />
     <attr name="auroraColorCardBottom" format="color" />
     <attr name="auroraColorCardNav" format="color" />
@@ -28,9 +32,13 @@
     <attr name="auroraColorCardBalanced" format="color" />
     <attr name="auroraColorCardDisabled" format="color" />
     <attr name="auroraColorCardSolid" format="color" />
+
+    <!-- Ink & Divider Color Tokens -->
     <attr name="auroraColorTextPrimary" format="color" />
     <attr name="auroraColorTextSecondary" format="color" />
+    <attr name="auroraColorTextDisabled" format="color" />
     <attr name="auroraColorAccent" format="color" />
+    <attr name="auroraColorDivider" format="color" />
     <attr name="auroraColorBorder" format="color" />
     <attr name="auroraColorBorderSubtle" format="color" />
     <attr name="auroraColorBorderSpecular" format="color" />
@@ -39,4 +47,11 @@
     <attr name="auroraColorHandle" format="color" />
     <attr name="auroraColorPillActiveTop" format="color" />
     <attr name="auroraColorPillActiveBottom" format="color" />
+
+    <!-- Semantic State Tokens -->
+    <attr name="auroraColorStateSuccess" format="color" />
+    <attr name="auroraColorStateWarning" format="color" />
+    <attr name="auroraColorStateWarningFill" format="color" />
+    <attr name="auroraColorStateError" format="color" />
+    <attr name="auroraColorStateErrorFill" format="color" />
 </resources>

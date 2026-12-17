@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="AuroraGlassView">
+        <attr name="glassCornerRadius" format="dimension" />
+        <attr name="glassVariant" format="enum">
+            <enum name="surface" value="0" />
+            <enum name="secondary" value="0" />
+            <enum name="accent" value="1" />
+            <enum name="primary" value="1" />
+            <enum name="dock" value="2" />
+            <enum name="pill" value="3" />
+        </attr>
+        <attr name="glassText" format="string" />
+        <attr name="glassActionText" format="string" />
+        <attr name="glassIcon" format="reference" />
+        <attr name="glassSelected" format="boolean" />
+        <attr name="glassCompact" format="boolean" />
+    </declare-styleable>
+    <attr name="auroraColorCanvas" format="color" />
+    <attr name="auroraColorCanvasGlowTop" format="color" />
+    <attr name="auroraColorCanvasGlowMid" format="color" />
+    <attr name="auroraColorCard" format="color" />
+    <attr name="auroraColorCardBottom" format="color" />
+    <attr name="auroraColorCardNav" format="color" />
+    <attr name="auroraColorCardNavBottom" format="color" />
+    <attr name="auroraColorCardElevated" format="color" />
+    <attr name="auroraColorCardSelected" format="color" />
+    <attr name="auroraColorCardBalanced" format="color" />
+    <attr name="auroraColorCardDisabled" format="color" />
+    <attr name="auroraColorCardSolid" format="color" />
+    <attr name="auroraColorTextPrimary" format="color" />
+    <attr name="auroraColorTextSecondary" format="color" />
+    <attr name="auroraColorAccent" format="color" />
+    <attr name="auroraColorBorder" format="color" />
+    <attr name="auroraColorBorderSubtle" format="color" />
+    <attr name="auroraColorBorderSpecular" format="color" />
+    <attr name="auroraColorBorderSelected" format="color" />
+    <attr name="auroraColorSheet" format="color" />
+    <attr name="auroraColorHandle" format="color" />
+    <attr name="auroraColorPillActiveTop" format="color" />
+    <attr name="auroraColorPillActiveBottom" format="color" />
+</resources>

@@ -16,10 +16,10 @@
         android:paddingHorizontal="16dp">
 
         <TextView
-            style="@style/AuroraDisplayTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Buscar"
+            android:textAppearance="@style/TextAppearance.Aurora.DisplayMedium"
             android:textSize="28sp" />
 
         <TextView
@@ -29,21 +29,21 @@
             android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:gravity="end"
             android:maxLines="1"
             android:text="100% local"
-            android:textColor="?attr/auroraColorTextSecondary"
-            android:textSize="12sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
     </LinearLayout>
 
-    <!-- Search Input Card -->
-    <com.example.ui.glass.GlassCard
+    <!-- Search Input Card (Level 1) -->
+    <LinearLayout
         android:id="@+id/search_glass_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="12dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="14dp"
@@ -63,14 +63,12 @@
             android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:background="@android:color/transparent"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:hint="Canción, vídeo, artista, álbum o colección"
             android:imeOptions="actionSearch"
             android:inputType="text"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextPrimary"
-            android:textColorHint="?attr/auroraColorTextSecondary"
-            android:textSize="14sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Body"
+            android:textColorHint="?attr/auroraColorTextSecondary" />
 
         <ImageButton
             android:id="@+id/btn_search_clear"
@@ -81,7 +79,7 @@
             android:src="@drawable/ic_close"
             android:visibility="gone"
             app:tint="?attr/auroraColorTextSecondary" />
-    </com.example.ui.glass.GlassCard>
+    </LinearLayout>
 
     <!-- Horizontal Filter Chips -->
     <HorizontalScrollView

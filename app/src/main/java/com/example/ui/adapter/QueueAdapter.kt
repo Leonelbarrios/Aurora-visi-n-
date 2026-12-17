@@ -97,7 +97,6 @@ class QueueAdapter(
             val isCurrent = (activeIndex >= 0 && position == activeIndex) ||
                 (currentTrackUri != null && track.contentUri == currentTrackUri)
 
-            binding.root.glassTier = glassTier
             binding.root.isSelected = isCurrent
 
             binding.queueTitle.text = track.title

@@ -1,29 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.example.ui.glass.GlassCard xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="14dp"
     android:layout_marginVertical="2dp"
+    android:background="@drawable/bg_row_flat_selector"
     android:clickable="true"
+    android:elevation="@dimen/aurora_elevation_flat"
     android:focusable="true"
     android:gravity="center_vertical"
     android:minHeight="64dp"
     android:orientation="horizontal"
     android:paddingHorizontal="12dp"
-    android:paddingVertical="8dp"
-    app:glassCompact="true">
+    android:paddingVertical="8dp">
 
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/group_icon"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="@dimen/aurora_row_artwork_size"
+        android:layout_height="@dimen/aurora_row_artwork_size"
         android:background="@drawable/bg_artwork_frame"
         android:contentDescription="Icono de grupo"
         android:padding="10dp"
         android:scaleType="centerCrop"
         android:src="@drawable/ic_album"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkRow" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -34,13 +35,11 @@
 
         <TextView
             android:id="@+id/group_title"
-            style="@style/AuroraBodyText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14.5sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong" />
 
         <TextView
             android:id="@+id/group_subtitle"
@@ -48,10 +47,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextSecondary"
-            android:textSize="12sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
     </LinearLayout>
 
     <ImageButton
@@ -62,4 +59,4 @@
         android:contentDescription="Reproducir grupo"
         android:src="@drawable/ic_play"
         app:tint="?attr/auroraColorAccent" />
-</com.example.ui.glass.GlassCard>
+</LinearLayout>

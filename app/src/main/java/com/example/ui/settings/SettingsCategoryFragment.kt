@@ -308,17 +308,6 @@ class SettingsCategoryFragment : Fragment() {
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
                         binding.btnCategoryBack.glassTier = tier
                         binding.btnCategoryControlCenter.glassTier = tier
-                        binding.settingsCardAppearance.glassTier = tier
-                        binding.settingsCardPlayback.glassTier = tier
-                        binding.settingsCardAudio.glassTier = tier
-                        binding.settingsCardVideoPlayer.glassTier = tier
-                        binding.settingsCardVideoLibrary.glassTier = tier
-                        binding.settingsCardGaming.glassTier = tier
-                        binding.settingsCardLibrary.glassTier = tier
-                        binding.settingsCardNotifications.glassTier = tier
-                        binding.settingsCardPerformance.glassTier = tier
-                        binding.settingsCardStorage.glassTier = tier
-                        binding.settingsCardAbout.glassTier = tier
 
                         binding.btnSettingsRescanVideos.glassTier = tier
                         binding.btnSettingsAddVideoSaf.glassTier = tier
@@ -353,17 +342,6 @@ class SettingsCategoryFragment : Fragment() {
                             viewModel.engineSpec.value.mode,
                             prefs.backdropStyle
                         )
-                        binding.settingsCardAppearance.refreshPersonalization()
-                        binding.settingsCardPlayback.refreshPersonalization()
-                        binding.settingsCardAudio.refreshPersonalization()
-                        binding.settingsCardVideoPlayer.refreshPersonalization()
-                        binding.settingsCardVideoLibrary.refreshPersonalization()
-                        binding.settingsCardGaming.refreshPersonalization()
-                        binding.settingsCardLibrary.refreshPersonalization()
-                        binding.settingsCardNotifications.refreshPersonalization()
-                        binding.settingsCardPerformance.refreshPersonalization()
-                        binding.settingsCardStorage.refreshPersonalization()
-                        binding.settingsCardAbout.refreshPersonalization()
 
                         syncingUi = true
                         binding.chipSetPremium.isSelected = prefs.gamingProfile == GamingProfile.OFF

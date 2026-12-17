@@ -118,7 +118,6 @@ class TrackAdapter(
             val isChecked = track.contentUri in selectedUris
             val ctx = binding.root.context
 
-            binding.root.glassTier = glassTier
             binding.root.isSelected = if (selectionMode) isChecked else isCurrent
 
             binding.trackSelectCheck.visibility = if (selectionMode) View.VISIBLE else View.GONE

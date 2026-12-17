@@ -49,11 +49,14 @@
         </LinearLayout>
 
         <!-- 1. APARIENCIA -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_appearance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -166,10 +169,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_badge_pill"
-                    android:fontFamily="@font/plus_jakarta_sans"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
                     android:text="100%"
+                    android:textAppearance="@style/TextAppearance.Aurora.Timecode"
                     android:textColor="?attr/auroraColorAccent"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -178,7 +181,7 @@
             <com.example.ui.glass.GlassSlider
                 android:id="@+id/settings_brightness_slider"
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
                 android:layout_marginTop="6dp"
                 android:max="40"
                 android:progress="40" />
@@ -196,14 +199,17 @@
                 app:glassIcon="@drawable/ic_control_center"
                 app:glassText="Abrir estudio de personalización"
                 app:glassVariant="primary" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 2. REPRODUCCIÓN -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_playback"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -397,14 +403,17 @@
                     android:layout_height="wrap_content"
                     android:contentDescription="Activar restauración de última pista al abrir" />
             </LinearLayout>
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 3. AUDIO Y AUDIO FOCUS -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_audio"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -497,14 +506,17 @@
                     android:layout_height="wrap_content"
                     android:contentDescription="Saltar silencios de audio" />
             </LinearLayout>
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 4A. REPRODUCTOR DE VÍDEO -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_video_player"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -824,14 +836,17 @@
                     android:gravity="center"
                     app:glassText="Grande" />
             </LinearLayout>
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 4B. BIBLIOTECA DE VÍDEO Y SAF -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_video_library"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -915,14 +930,17 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:orientation="vertical" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 5. GAMING ENGINE -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_gaming"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -973,14 +991,17 @@
                     app:glassIcon="@drawable/ic_bolt"
                     app:glassText="Gaming Extremo · Cero portadas y DSP en bypass" />
             </LinearLayout>
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 6. BIBLIOTECA -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_library"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -1020,14 +1041,17 @@
                 app:glassIcon="@drawable/ic_refresh"
                 app:glassText="Reescanear biblioteca local"
                 app:glassVariant="primary" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 7. NOTIFICACIONES -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_notifications"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -1066,14 +1090,17 @@
                 app:glassIcon="@drawable/ic_notifications"
                 app:glassText="Ajustes de notificación del sistema"
                 app:glassVariant="secondary" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 8. RENDIMIENTO -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_performance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -1143,14 +1170,17 @@
                 app:glassIcon="@drawable/ic_bolt"
                 app:glassText="Compactar RAM y liberar búfer"
                 app:glassVariant="primary" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 9. ALMACENAMIENTO -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_storage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -1211,14 +1241,17 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:orientation="vertical" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
 
         <!-- 10. ACERCA DE AURORA -->
-        <com.example.ui.glass.GlassCard
+        <LinearLayout
             android:id="@+id/settings_card_about"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
             android:padding="16dp"
             android:visibility="gone">
 
@@ -1263,6 +1296,6 @@
                 app:glassIcon="@drawable/ic_restart"
                 app:glassText="Restablecer ajustes de interfaz"
                 app:glassVariant="secondary" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

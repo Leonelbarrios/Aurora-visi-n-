@@ -169,7 +169,6 @@ class SearchResultsAdapter(
         private val binding: ItemGroupRowBinding
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(group: LibraryGroupItem, bindArtwork: Boolean) {
-            binding.root.glassTier = glassTier
             binding.groupTitle.text = group.title
             binding.groupSubtitle.text = group.subtitle
             if (bindArtwork) {
@@ -192,7 +191,6 @@ class SearchResultsAdapter(
         private val binding: ItemGroupRowBinding
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(col: VideoCollection, bindArtwork: Boolean) {
-            binding.root.glassTier = glassTier
             binding.groupTitle.text = col.name
             val count = col.videos.size
             binding.groupSubtitle.text =
@@ -220,7 +218,6 @@ class SearchResultsAdapter(
             val isCurrent = track.contentUri == currentTrackUri
             val ctx = binding.root.context
 
-            binding.root.glassTier = glassTier
             binding.root.isSelected = isCurrent
             binding.trackSelectCheck.visibility = View.GONE
             binding.trackTitle.text = track.title
@@ -274,7 +271,6 @@ class SearchResultsAdapter(
         private val binding: ItemVideoListBinding
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(video: VideoItem, bindThumb: Boolean) {
-            binding.root.glassTier = glassTier
             binding.videoTitle.text = video.title
             val compactMeta = VideoArtworkBinder.formatCompactMeta(video)
             binding.videoSubtitle.text = if (video.hasMeaningfulResume) {

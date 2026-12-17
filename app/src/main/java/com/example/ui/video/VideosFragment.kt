@@ -576,7 +576,6 @@ class VideosFragment : Fragment() {
                         binding.btnVideosViewMode.glassTier = tier
                         binding.btnVideosMore.glassTier = tier
                         binding.btnVideosDrillPlay.glassTier = tier
-                        binding.videosSearchCard.glassTier = tier
                         binding.videosEmptyCard.glassTier = tier
                         binding.btnVideosGrantPermission.glassTier = tier
                         binding.btnVideosPickFolder.glassTier = tier
@@ -598,7 +597,6 @@ class VideosFragment : Fragment() {
                         binding.btnVideosViewMode.refreshPersonalization()
                         binding.btnVideosMore.refreshPersonalization()
                         binding.btnVideosDrillPlay.refreshPersonalization()
-                        binding.videosSearchCard.refreshPersonalization()
                         binding.videosEmptyCard.refreshPersonalization()
                         binding.btnVideosGrantPermission.refreshPersonalization()
                         binding.btnVideosPickFolder.refreshPersonalization()

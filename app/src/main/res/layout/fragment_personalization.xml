@@ -452,10 +452,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_badge_pill"
-                    android:fontFamily="@font/plus_jakarta_sans"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
                     android:text="90%"
+                    android:textAppearance="@style/TextAppearance.Aurora.Timecode"
                     android:textColor="?attr/auroraColorAccent"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
@@ -464,7 +464,7 @@
             <com.example.ui.glass.GlassSlider
                 android:id="@+id/pers_glass_alpha_slider"
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
                 android:layout_marginTop="4dp"
                 android:max="45"
                 android:progress="35" />
@@ -490,10 +490,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_badge_pill"
-                    android:fontFamily="@font/plus_jakarta_sans"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
                     android:text="100%"
+                    android:textAppearance="@style/TextAppearance.Aurora.Timecode"
                     android:textColor="?attr/auroraColorAccent"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
@@ -502,7 +502,7 @@
             <com.example.ui.glass.GlassSlider
                 android:id="@+id/pers_brightness_slider"
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
                 android:layout_marginTop="4dp"
                 android:max="40"
                 android:progress="40" />

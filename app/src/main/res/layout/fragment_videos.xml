@@ -35,7 +35,6 @@
 
         <TextView
             android:id="@+id/videos_title"
-            style="@style/AuroraDisplayTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
@@ -43,6 +42,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Vídeos"
+            android:textAppearance="@style/TextAppearance.Aurora.DisplayMedium"
             android:textSize="26sp" />
 
         <TextView
@@ -190,13 +190,15 @@
             android:src="@drawable/ic_more" />
     </LinearLayout>
 
-    <!-- Collapsible Inline Search -->
-    <com.example.ui.glass.AuroraGlassCard
+    <!-- Collapsible Inline Search (Level 1) -->
+    <LinearLayout
         android:id="@+id/videos_search_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="10dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -218,12 +220,11 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@android:color/transparent"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:hint="Filtrar por título o carpeta…"
             android:imeOptions="actionSearch"
             android:inputType="text"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextPrimary"
+            android:textAppearance="@style/TextAppearance.Aurora.Body"
             android:textColorHint="?attr/auroraColorTextSecondary"
             android:textSize="13sp" />
 
@@ -236,7 +237,7 @@
             android:src="@drawable/ic_close"
             android:visibility="gone"
             app:tint="?attr/auroraColorTextSecondary" />
-    </com.example.ui.glass.AuroraGlassCard>
+    </LinearLayout>
 
     <!-- Contextual Empty / Permission Card -->
     <com.example.ui.glass.AuroraGlassCard

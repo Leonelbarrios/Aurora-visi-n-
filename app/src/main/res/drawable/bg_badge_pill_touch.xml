@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetBottom="9dp"
+    android:insetTop="9dp">
+    <ripple android:color="@color/aurora_ripple_highlight">
+        <item android:id="@android:id/mask">
+            <shape android:shape="rectangle">
+                <solid android:color="#FFFFFFFF" />
+                <corners android:radius="@dimen/aurora_radius_row" />
+            </shape>
+        </item>
+        <item>
+            <shape android:shape="rectangle">
+                <solid android:color="?attr/auroraColorCardElevated" />
+                <corners android:radius="@dimen/aurora_radius_row" />
+                <stroke
+                    android:width="@dimen/aurora_border_thin"
+                    android:color="?attr/auroraColorBorderSubtle" />
+            </shape>
+        </item>
+    </ripple>
+</inset>

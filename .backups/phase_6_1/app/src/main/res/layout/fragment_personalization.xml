@@ -1,0 +1,777 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/personalization_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_aurora_backdrop"
+    android:clipToPadding="false"
+    android:paddingBottom="48dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_pers_back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Volver"
+                android:src="@drawable/ic_back" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/AuroraDisplayTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Personalización"
+                    android:textSize="23sp" />
+
+                <TextView
+                    android:id="@+id/pers_header_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:maxLines="1"
+                    android:text="Estudio Liquid Glass · AURORA"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_pers_reset_icon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Restaurar personalización"
+                android:src="@drawable/ic_restart" />
+        </LinearLayout>
+
+        <!-- Live Interactive Preview Card -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/pers_preview_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:letterSpacing="0.08"
+                    android:text="VISTA PREVIA EN VIVO"
+                    android:textColor="?attr/auroraColorAccent"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pers_preview_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_badge_pill"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:text="Aurora Polar · 90%"
+                    android:textColor="?attr/auroraColorAccent"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/pers_preview_art"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
+                    android:background="@drawable/bg_artwork_frame"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_aurora_launcher_art"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/pers_preview_title"
+                        style="@style/AuroraBodyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Aurora Borealis Session"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/pers_preview_meta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:maxLines="1"
+                        android:text="Nebulosa · Liquid 18dp · Vinilo"
+                        android:textColor="?attr/auroraColorTextSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/pers_preview_play"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_circle_primary"
+                    android:contentDescription="@null"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_play"
+                    app:tint="@color/aurora_soft_white" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/pers_preview_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="10dp"
+                android:max="100"
+                android:progress="62"
+                android:progressBackgroundTint="?attr/auroraColorBorderSubtle"
+                android:progressTint="?attr/auroraColorAccent" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- Presets 1-Tap -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="ESTILOS COMPLETOS (1 TOQUE)"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/pers_card_presets"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_preset_polar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Polar" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_preset_boreal"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Boreal" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_preset_nebula"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Nebulosa" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_preset_oled"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="OLED Puro" />
+            </LinearLayout>
+        </com.example.ui.glass.GlassCard>
+
+        <!-- Section 1: Theme & Color Accent -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="TEMA Y ACENTO AURORA"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/pers_card_colors"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="14dp">
+
+            <TextView
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Modo base de color"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_pers_theme_dark"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Oscuro" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_pers_theme_light"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Claro" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_pers_theme_system"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Sistema" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Color luminoso de acento"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_accent_cyan"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:glassText="Polar Cyan" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_accent_emerald"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        app:glassText="Esmeralda" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_accent_violet"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        app:glassText="Violeta" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_accent_coral"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        app:glassText="Coral" />
+
+                    <com.example.ui.glass.GlassChip
+                        android:id="@+id/chip_accent_gold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        app:glassText="Corona Oro" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </com.example.ui.glass.GlassCard>
+
+        <!-- Section 2: Cosmic Backdrop & Glass Material -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="CRISTAL LIQUID GLASS Y FONDO"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/pers_card_glass"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="14dp">
+
+            <TextView
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Estilo de fondo cósmico"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_backdrop_aurora"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Nebulosa" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_backdrop_cosmos"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Cosmos" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_backdrop_oled"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="OLED" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Opacidad de tarjetas cristal"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pers_glass_alpha_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_badge_pill"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:text="90%"
+                    android:textColor="?attr/auroraColorAccent"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.example.ui.glass.GlassSlider
+                android:id="@+id/pers_glass_alpha_slider"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="4dp"
+                android:max="45"
+                android:progress="35" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Brillo general de pantalla"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pers_brightness_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_badge_pill"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:text="100%"
+                    android:textColor="?attr/auroraColorAccent"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.example.ui.glass.GlassSlider
+                android:id="@+id/pers_brightness_slider"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="4dp"
+                android:max="40"
+                android:progress="40" />
+
+            <com.example.ui.glass.GlassSwitch
+                android:id="@+id/switch_pers_specular"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="4dp"
+                android:text="Reflejos especulares en bordes"
+                android:textColor="?attr/auroraColorTextPrimary"
+                android:textSize="13sp" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- Section 3: Geometry, Density & Navigation -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="GEOMETRÍA, DENSIDAD Y BARRA"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/pers_card_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="14dp">
+
+            <TextView
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Curvatura de carátulas y tarjetas"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_corner_compact"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Compacto" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_corner_rounded"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Liquid" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_corner_pill"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Suave" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Densidad de interfaz"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_density_compact"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Compacta" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_density_balanced"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Media" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_density_spacious"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Amplia" />
+            </LinearLayout>
+
+            <com.example.ui.glass.GlassSwitch
+                android:id="@+id/switch_pers_nav_labels"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="Mostrar nombres en barra inferior"
+                android:textColor="?attr/auroraColorTextPrimary"
+                android:textSize="13sp" />
+
+            <com.example.ui.glass.GlassSwitch
+                android:id="@+id/switch_pers_mini_art"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Mostrar carátula en mini reproductor"
+                android:textColor="?attr/auroraColorTextPrimary"
+                android:textSize="13sp" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- Section 4: Now Playing & Cosmic Splash -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:letterSpacing="0.08"
+            android:text="REPRODUCTOR Y INTRO CÓSMICA"
+            android:textColor="?attr/auroraColorAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/pers_card_player"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="14dp">
+
+            <TextView
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Estilo de carátula en reproductor"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_art_card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Liquid" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_art_vinyl"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Vinilo" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_art_square"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Cuadrado" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                style="@style/AuroraBodyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Animación de entrada cósmica"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_splash_cosmic"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Aurora" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_splash_minimal"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Rápida" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_splash_instant"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Instant" />
+            </LinearLayout>
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_pers_preview_splash"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                app:glassIcon="@drawable/ic_bolt"
+                app:glassText="Probar pantalla de carga cósmica"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_pers_reset_all"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                app:glassIcon="@drawable/ic_restart"
+                app:glassText="Restaurar estilo de fábrica"
+                app:glassVariant="secondary" />
+        </com.example.ui.glass.GlassCard>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="24dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

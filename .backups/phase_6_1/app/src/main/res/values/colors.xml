@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Aurora Nocturne — Zero-Overdraw Modern Tonal Palette -->
+    <color name="aurora_obsidian">#FF07090F</color>
+    <color name="aurora_pure_black">#FF000000</color>
+    <color name="aurora_deep_graphite">#FF0D121D</color>
+    <color name="aurora_graphite_surface">#FF121927</color>
+    <color name="aurora_graphite_elevated">#FF1A2336</color>
+    <color name="aurora_soft_white">#FFF4F7FC</color>
+    <color name="aurora_muted_silver">#FF94A3B8</color>
+
+    <color name="aurora_electric_blue">#FF0EA5E9</color>
+    <color name="aurora_ice_cyan">#FF38BDF8</color>
+    <color name="aurora_violet">#FF818CF8</color>
+    <color name="aurora_violet_accent">#FFA78BFA</color>
+    <color name="aurora_violet_deep">#FF7C3AED</color>
+    <color name="aurora_mint_active">#FF10B981</color>
+    <color name="aurora_emerald_deep">#FF059669</color>
+    <color name="aurora_coral_accent">#FFFB7185</color>
+    <color name="aurora_coral_deep">#FFE11D48</color>
+    <color name="aurora_gold_accent">#FFFBBF24</color>
+    <color name="aurora_gold_deep">#FFD97706</color>
+    <color name="aurora_error_coral">#FFF43F5E</color>
+    <color name="aurora_error_fill">#24F43F5E</color>
+
+    <!-- Single-Pass Solid Tonal Surfaces -->
+    <color name="aurora_glass_fill_top">#FF121927</color>
+    <color name="aurora_glass_fill_bottom">#FF121927</color>
+    <color name="aurora_glass_nav_top">#FF0E1422</color>
+    <color name="aurora_glass_nav_bottom">#FF0E1422</color>
+    <color name="aurora_glass_pressed">#FF1E293B</color>
+    <color name="aurora_glass_selected_top">#2438BDF8</color>
+    <color name="aurora_glass_selected_bottom">#1A818CF8</color>
+    <color name="aurora_glass_selected_surface">#FF16243A</color>
+    <color name="aurora_glass_balanced_fill">#FF0F1522</color>
+    <color name="aurora_glass_disabled_fill">#FF0B0F19</color>
+    <color name="aurora_glass_border">#26FFFFFF</color>
+    <color name="aurora_glass_border_subtle">#14FFFFFF</color>
+    <color name="aurora_glass_border_selected">#8838BDF8</color>
+    <color name="aurora_ripple_highlight">#2638BDF8</color>
+    <color name="aurora_scrim_dark">#AD04060B</color>
+
+    <!-- Accent Border Overlays -->
+    <color name="aurora_border_selected_emerald">#8810B981</color>
+    <color name="aurora_border_selected_violet">#88A78BFA</color>
+    <color name="aurora_border_selected_coral">#88FB7185</color>
+    <color name="aurora_border_selected_gold">#88FBBF24</color>
+
+    <color name="aurora_glow_top_emerald">#FF0D2923</color>
+    <color name="aurora_glow_top_violet">#FF1B1638</color>
+    <color name="aurora_glow_top_coral">#FF2E1220</color>
+    <color name="aurora_glow_top_gold">#FF2B200E</color>
+
+    <!-- Light Mode — iOS 26 Daylight Liquid Glass -->
+    <color name="aurora_light_canvas">#FFF0F5FD</color>
+    <color name="aurora_light_glow_top">#FFE0EEFF</color>
+    <color name="aurora_light_glow_mid">#FFF5F8FF</color>
+    <color name="aurora_light_surface">#EBFFFFFF</color>
+    <color name="aurora_light_surface_bottom">#DCF1F6FE</color>
+    <color name="aurora_light_nav">#F2FFFFFF</color>
+    <color name="aurora_light_nav_bottom">#E8EEF5FF</color>
+    <color name="aurora_light_elevated">#DCE6EFFC</color>
+    <color name="aurora_light_selected">#FFE1F1FE</color>
+    <color name="aurora_light_sheet">#F5F8FCFF</color>
+    <color name="aurora_light_border">#360F172A</color>
+    <color name="aurora_light_border_subtle">#200F172A</color>
+    <color name="aurora_light_border_specular">#FFFFFFFF</color>
+    <color name="aurora_light_handle">#3D0F172A</color>
+    <color name="aurora_light_text">#FF0F172A</color>
+    <color name="aurora_light_muted">#FF475569</color>
+    <color name="aurora_light_accent">#FF0284C7</color>
+
+    <!-- Dark Mode — iOS 26 Nocturnal Liquid Glass -->
+    <color name="aurora_dark_glow_top">#FF12233E</color>
+    <color name="aurora_dark_glow_mid">#FF0A101C</color>
+    <color name="aurora_dark_card_top">#E2182236</color>
+    <color name="aurora_dark_card_bottom">#D8101726</color>
+    <color name="aurora_dark_nav_top">#EB121B2D</color>
+    <color name="aurora_dark_nav_bottom">#E40B111E</color>
+    <color name="aurora_dark_specular">#3BFFFFFF</color>
+    <color name="aurora_dark_handle">#48FFFFFF</color>
+    <color name="aurora_pill_active_bottom">#1D818CF8</color>
+</resources>

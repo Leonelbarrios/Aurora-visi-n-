@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.example.ui.glass.AuroraGlassCard xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="14dp"
     android:layout_marginVertical="4dp"
+    android:background="@drawable/bg_row_flat_selector"
     android:clickable="true"
+    android:elevation="@dimen/aurora_elevation_flat"
     android:focusable="true"
     android:gravity="center_vertical"
     android:minHeight="68dp"
     android:orientation="horizontal"
     android:paddingHorizontal="12dp"
-    android:paddingVertical="10dp"
-    app:glassCompact="true">
+    android:paddingVertical="10dp">
 
     <ImageView
         android:id="@+id/video_folder_icon"
@@ -34,13 +35,11 @@
 
         <TextView
             android:id="@+id/video_folder_name"
-            style="@style/AuroraBodyText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14.5sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong" />
 
         <TextView
             android:id="@+id/video_folder_meta"
@@ -48,10 +47,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextSecondary"
-            android:textSize="12sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
     </LinearLayout>
 
     <ImageButton
@@ -63,4 +60,4 @@
         android:src="@drawable/ic_close"
         android:visibility="gone"
         app:tint="?attr/auroraColorTextSecondary" />
-</com.example.ui.glass.AuroraGlassCard>
+</LinearLayout>

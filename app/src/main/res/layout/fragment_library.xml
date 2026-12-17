@@ -26,7 +26,6 @@
 
         <TextView
             android:id="@+id/library_title"
-            style="@style/AuroraDisplayTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
@@ -34,6 +33,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Biblioteca"
+            android:textAppearance="@style/TextAppearance.Aurora.DisplayMedium"
             android:textSize="26sp" />
 
         <TextView
@@ -182,13 +182,15 @@
             android:src="@drawable/ic_more" />
     </LinearLayout>
 
-    <!-- Collapsible Inline Library Filter Search -->
-    <com.example.ui.glass.GlassCard
+    <!-- Collapsible Inline Library Filter Search (Level 1) -->
+    <LinearLayout
         android:id="@+id/library_search_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="10dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="12dp"
@@ -205,27 +207,29 @@
         <EditText
             android:id="@+id/library_search_input"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@android:color/transparent"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:hint="Filtrar en biblioteca…"
             android:imeOptions="actionSearch"
             android:inputType="text"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextPrimary"
+            android:textAppearance="@style/TextAppearance.Aurora.Body"
             android:textColorHint="?attr/auroraColorTextSecondary"
             android:textSize="13sp" />
-    </com.example.ui.glass.GlassCard>
+    </LinearLayout>
 
-    <!-- Multi-Select Batch Action Bar -->
-    <com.example.ui.glass.GlassCard
+    <!-- Multi-Select Batch Action Bar (Level 1) -->
+    <LinearLayout
         android:id="@+id/library_batch_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="10dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
+        android:orientation="vertical"
         android:padding="10dp"
         android:visibility="gone">
 
@@ -237,13 +241,12 @@
 
             <TextView
                 android:id="@+id/batch_count_label"
-                style="@style/AuroraBodyText"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="0 seleccionadas"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+                android:textSize="13sp" />
 
             <com.example.ui.glass.GlassChip
                 android:id="@+id/btn_batch_clear"
@@ -295,7 +298,7 @@
                     app:glassText="Favoritas" />
             </LinearLayout>
         </HorizontalScrollView>
-    </com.example.ui.glass.GlassCard>
+    </LinearLayout>
 
     <com.example.ui.glass.GlassCard
         android:id="@+id/library_empty_card"

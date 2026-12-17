@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.example.ui.glass.AuroraGlassCard xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="14dp"
     android:layout_marginVertical="4dp"
+    android:background="@drawable/bg_row_flat_selector"
     android:clickable="true"
+    android:elevation="@dimen/aurora_elevation_flat"
     android:focusable="true"
     android:gravity="center_vertical"
     android:minHeight="74dp"
     android:orientation="horizontal"
     android:paddingHorizontal="10dp"
-    android:paddingVertical="8dp"
-    app:glassCompact="true">
+    android:paddingVertical="8dp">
 
     <FrameLayout
         android:layout_width="108dp"
@@ -26,7 +27,7 @@
             android:contentDescription="Miniatura de vídeo"
             android:scaleType="centerInside"
             android:src="@drawable/ic_video"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkRow" />
 
         <ImageView
             android:id="@+id/video_favorite_badge"
@@ -48,10 +49,10 @@
             android:layout_gravity="bottom|end"
             android:layout_margin="4dp"
             android:background="@drawable/bg_video_duration_badge"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"
             android:text="0:00"
+            android:textAppearance="@style/TextAppearance.Aurora.Timecode"
             android:textColor="@color/aurora_soft_white"
             android:textSize="10.5sp"
             android:textStyle="bold" />
@@ -79,13 +80,11 @@
 
         <TextView
             android:id="@+id/video_title"
-            style="@style/AuroraBodyText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong" />
 
         <TextView
             android:id="@+id/video_subtitle"
@@ -93,10 +92,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:ellipsize="end"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextSecondary"
-            android:textSize="11.5sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
     </LinearLayout>
 
     <ImageButton
@@ -107,4 +104,4 @@
         android:contentDescription="Opciones de vídeo"
         android:src="@drawable/ic_more"
         app:tint="?attr/auroraColorTextSecondary" />
-</com.example.ui.glass.AuroraGlassCard>
+</LinearLayout>

@@ -84,8 +84,8 @@
                     android:id="@+id/np_sheet_volume_value"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/plus_jakarta_sans"
                     android:text="@string/sheet_volume_default"
+                    android:textAppearance="@style/TextAppearance.Aurora.Timecode"
                     android:textColor="?attr/auroraColorAccent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -94,7 +94,7 @@
             <com.example.ui.glass.AuroraGlassSlider
                 android:id="@+id/np_sheet_volume_seekbar"
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
                 android:layout_marginTop="2dp"
                 android:max="100"
                 android:progress="100" />

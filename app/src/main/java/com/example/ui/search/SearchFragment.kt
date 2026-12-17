@@ -202,7 +202,6 @@ class SearchFragment : Fragment() {
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
                         resultsAdapter.allowArtwork = spec.artworkAllowed
                         resultsAdapter.glassTier = tier
-                        binding.searchGlassCard.glassTier = tier
                         binding.searchEmptyCard.glassTier = tier
                         binding.btnSearchEmptyAction.glassTier = tier
                         binding.chipSearchAll.glassTier = tier
@@ -215,7 +214,6 @@ class SearchFragment : Fragment() {
                 }
                 launch {
                     viewModel.prefs.collect {
-                        binding.searchGlassCard.refreshPersonalization()
                         binding.searchEmptyCard.refreshPersonalization()
                         binding.btnSearchEmptyAction.refreshPersonalization()
                         binding.chipSearchAll.refreshPersonalization()

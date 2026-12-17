@@ -108,7 +108,7 @@ class VideoAdapter(
     }
 
     inner class VideoViewHolder(
-        private val card: AuroraGlassCard,
+        private val card: View,
         private val thumbnail: ShapeableImageView,
         private val favoriteBadge: ImageView,
         private val durationBadge: TextView,
@@ -121,7 +121,7 @@ class VideoAdapter(
     ) : RecyclerView.ViewHolder(card) {
 
         fun bind(video: VideoItem, bindThumb: Boolean) {
-            card.glassTier = glassTier
+            (card as? AuroraGlassCard)?.glassTier = glassTier
             titleView.text = video.title
             val compactMeta = VideoArtworkBinder.formatCompactMeta(video)
             subtitleView.text = if (video.hasMeaningfulResume) {

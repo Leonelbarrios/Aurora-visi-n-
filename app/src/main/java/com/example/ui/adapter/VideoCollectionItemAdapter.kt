@@ -67,7 +67,6 @@ class VideoCollectionItemAdapter(
 
         @SuppressLint("ClickableViewAccessibility")
         fun bind(video: VideoItem, bindThumb: Boolean) {
-            binding.root.glassTier = glassTier
             binding.videoColRowTitle.text = video.title
 
             val duration = if (video.durationMs > 0L) FormatUtils.formatDuration(video.durationMs) else "Local"

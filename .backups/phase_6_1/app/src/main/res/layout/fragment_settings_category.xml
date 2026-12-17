@@ -1,0 +1,1268 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/settings_category_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_aurora_backdrop"
+    android:clipToPadding="false"
+    android:paddingBottom="48dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_category_back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Volver a Ajustes"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:id="@+id/category_title"
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Categoría"
+                android:textSize="19sp" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_category_control_center"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Abrir Centro de Control Aurora"
+                android:src="@drawable/ic_control_center" />
+        </LinearLayout>
+
+        <!-- 1. APARIENCIA -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_appearance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="TEMA DE COLOR"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_theme_dark"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Oscuro" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_theme_light"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Claro" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_theme_system"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Sistema" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="CALIDAD VISUAL Y CONSUMO"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_quality_ultra"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Ultra Ligero" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_quality_standard"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Estándar" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Brillo de interfaz"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/settings_brightness_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_badge_pill"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:text="100%"
+                    android:textColor="?attr/auroraColorAccent"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.example.ui.glass.GlassSlider
+                android:id="@+id/settings_brightness_slider"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="6dp"
+                android:max="40"
+                android:progress="40" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_open_full_personalization"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                app:glassIcon="@drawable/ic_control_center"
+                app:glassText="Abrir estudio de personalización"
+                app:glassVariant="primary" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 2. REPRODUCCIÓN -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_playback"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="REANUDACIÓN Y TEMPORIZADOR"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settings_sleep_title"
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Temporizador y reanudación"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/settings_resume_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="Reanudación automática activa en última pista."
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12.5sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_timer_15"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="15m" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_timer_30"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="30m" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_timer_45"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="45m" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_timer_60"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="60m" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_timer_cancel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Off" />
+            </LinearLayout>
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_timer_track_end"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                app:glassIcon="@drawable/ic_timer"
+                app:glassText="Detener al terminar la pista actual" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="VELOCIDAD DE MÚSICA"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_085"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="0.85x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_100"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.0x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_125"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.25x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_aud_speed_150"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.5x" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/AuroraBodyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Restaurar última pista al abrir"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:text="Prepara tu canción y posición guardada al iniciar."
+                        android:textColor="?attr/auroraColorTextSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_auto_resume_start"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Activar restauración de última pista al abrir" />
+            </LinearLayout>
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 3. AUDIO Y AUDIO FOCUS -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_audio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="POLÍTICA DE AUDIO FOCUS"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="Comportamiento cuando Free Fire, un juego o llamada solicita el canal de audio."
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12.5sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_focus_duck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:glassText="Atenuar volumen (Ducking)" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_focus_pause_resume"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:glassText="Pausar y reanudar automáticamente" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_focus_manual"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:glassText="Pausa manual sin reanudación automática" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/AuroraBodyText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Saltar silencios de audio"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:text="Omite tramos silenciosos entre pistas y podcasts con ExoPlayer."
+                        android:textColor="?attr/auroraColorTextSecondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_skip_silence"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Saltar silencios de audio" />
+            </LinearLayout>
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 4A. REPRODUCTOR DE VÍDEO -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_video_player"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="VELOCIDAD POR DEFECTO"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_speed_075"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="0.75x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_speed_100"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.0x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_speed_125"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.25x" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_speed_150"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="1.5x" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="SALTO DE AVANCE Y RETROCESO"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_seek_5"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="5s" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_seek_10"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="10s" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_seek_15"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="15s" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_seek_30"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="30s" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="ORIENTACIÓN INICIAL"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_orient_auto"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Auto" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_orient_land"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Horiz." />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_orient_port"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Vert." />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="14dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="EXPERIENCIA DE REPRODUCCIÓN"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:text="Gestos táctiles (brillo, volumen y búsqueda)"
+                    android:textSize="13sp" />
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_vid_gestures"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Activar gestos táctiles de vídeo" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:text="Picture-in-Picture (ventana flotante)"
+                    android:textSize="13sp" />
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_vid_pip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Activar Picture-in-Picture" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:text="Preguntar si reanudar o empezar de cero"
+                    android:textSize="13sp" />
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_vid_resume"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Preguntar antes de reanudar vídeo" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/AuroraBodyText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:text="Mostrar subtítulos integrados"
+                    android:textSize="13sp" />
+
+                <com.example.ui.glass.AuroraGlassSwitch
+                    android:id="@+id/switch_vid_subtitles"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Mostrar subtítulos de vídeo por defecto" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="12dp"
+                android:background="?attr/auroraColorBorderSubtle" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="TAMAÑO DE SUBTÍTULOS"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_sub_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Pequeño" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_sub_normal"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Normal" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_vid_sub_large"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    app:glassText="Grande" />
+            </LinearLayout>
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 4B. BIBLIOTECA DE VÍDEO Y SAF -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_video_library"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="INDEXACIÓN DE VÍDEO LOCAL"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Escaneo e historial de vídeo"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/settings_video_library_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="0 vídeos indexados"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/settings_video_history_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="Sin historial de reproducción"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12sp" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_rescan_videos"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                app:glassIcon="@drawable/ic_refresh"
+                app:glassText="Reescanear vídeos"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_add_video_saf"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                app:glassIcon="@drawable/ic_folder"
+                app:glassText="Añadir carpeta SAF de vídeo"
+                app:glassVariant="secondary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_grant_video_permission"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:visibility="gone"
+                app:glassText="Conceder permiso de vídeo"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_clear_video_history"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                app:glassIcon="@drawable/ic_delete"
+                app:glassText="Limpiar historial de vídeo"
+                app:glassVariant="secondary" />
+
+            <LinearLayout
+                android:id="@+id/settings_video_saf_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 5. GAMING ENGINE -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_gaming"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="PERFIL AURORA GAMING ENGINE"
+                android:textColor="@color/aurora_mint_active"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settings_gaming_desc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="Controla portadas, animaciones, caché y DSP mientras juegas."
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12.5sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_set_premium"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:glassText="Premium · Portadas completas y diseño completo" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_set_balanced"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:glassText="Equilibrado · Caché al 50% y animaciones reducidas" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_set_extreme"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:glassIcon="@drawable/ic_bolt"
+                    app:glassText="Gaming Extremo · Cero portadas y DSP en bypass" />
+            </LinearLayout>
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 6. BIBLIOTECA -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_library"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="INDEXACIÓN LOCAL"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Escaneo de biblioteca local"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/settings_library_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="0 canciones indexadas"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12.5sp" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_rescan"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                app:glassIcon="@drawable/ic_refresh"
+                app:glassText="Reescanear biblioteca local"
+                app:glassVariant="primary" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 7. NOTIFICACIONES -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_notifications"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="CORTINA DEL SISTEMA Y BLOQUEO"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Notificación multimedia Android"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/settings_notifications_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12.5sp" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_open_notif"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                app:glassIcon="@drawable/ic_notifications"
+                app:glassText="Ajustes de notificación del sistema"
+                app:glassVariant="secondary" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 8. RENDIMIENTO -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_performance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/plus_jakarta_sans"
+                        android:letterSpacing="0.08"
+                        android:text="USO DE MEMORIA EN VIVO"
+                        android:textColor="@color/aurora_mint_active"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        style="@style/AuroraDisplayTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Telemetría de memoria (PSS)"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <com.example.ui.glass.AuroraGlassIconButton
+                    android:id="@+id/btn_refresh_telemetry"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="Actualizar telemetría"
+                    android:src="@drawable/ic_refresh" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/settings_telemetry_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:lineSpacingExtra="4dp"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="13sp" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_clear_artwork_cache"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                app:glassIcon="@drawable/ic_delete"
+                app:glassText="Limpiar caché de carátulas"
+                app:glassVariant="secondary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_optimize_ram_now"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                app:glassIcon="@drawable/ic_bolt"
+                app:glassText="Compactar RAM y liberar búfer"
+                app:glassVariant="primary" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 9. ALMACENAMIENTO -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_storage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:letterSpacing="0.08"
+                android:text="PERMISOS Y CARPETAS SAF"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/AuroraDisplayTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Almacenamiento y acceso"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/settings_permissions_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12.5sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+
+                <com.example.ui.glass.GlassButton
+                    android:id="@+id/btn_settings_add_saf"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    app:glassIcon="@drawable/ic_folder"
+                    app:glassText="Añadir carpeta SAF"
+                    app:glassVariant="secondary" />
+
+                <com.example.ui.glass.GlassButton
+                    android:id="@+id/btn_settings_grant_permission"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:visibility="gone"
+                    app:glassText="Conceder permiso de audio"
+                    app:glassVariant="primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/settings_saf_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+        </com.example.ui.glass.GlassCard>
+
+        <!-- 10. ACERCA DE AURORA -->
+        <com.example.ui.glass.GlassCard
+            android:id="@+id/settings_card_about"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_shield"
+                    app:tint="@color/aurora_mint_active" />
+
+                <TextView
+                    style="@style/AuroraDisplayTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="AURORA 1.0.0"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/settings_about_hardware"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:lineSpacingExtra="4dp"
+                android:text="AURORA 1.0.0 — Ultra Light Edition\n100% sin conexión · Sin permisos de red · Sin anuncios."
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="13sp" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_settings_reset_defaults"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="14dp"
+                app:glassIcon="@drawable/ic_restart"
+                app:glassText="Restablecer ajustes de interfaz"
+                app:glassVariant="secondary" />
+        </com.example.ui.glass.GlassCard>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

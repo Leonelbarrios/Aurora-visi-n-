@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.widget.TextViewCompat
 import com.example.R
 import com.example.domain.model.Track
 import com.example.domain.model.VideoItem
@@ -274,20 +275,22 @@ class AuroraSectionHeader @JvmOverloads constructor(
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = GlassMotion.dp(context, 44)
+        val minTouch = GlassMotion.dp(context, 48)
+        minimumHeight = minTouch
 
         titleView.layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-        titleView.textSize = 18f
+        TextViewCompat.setTextAppearance(titleView, R.style.TextAppearance_Aurora_SectionTitle)
         titleView.isSingleLine = true
         titleView.ellipsize = android.text.TextUtils.TruncateAt.END
         titleView.setTextColor(
             AuroraThemeColors.resolve(context, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
         )
-        titleView.setTypeface(titleView.typeface, android.graphics.Typeface.BOLD)
         ViewCompat.setAccessibilityHeading(titleView, true)
 
-        actionView.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, GlassMotion.dp(context, 48))
-        actionView.gravity = Gravity.CENTER_VERTICAL
+        actionView.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, minTouch)
+        actionView.minimumWidth = minTouch
+        actionView.gravity = Gravity.CENTER
+        TextViewCompat.setTextAppearance(actionView, R.style.TextAppearance_Aurora_Caption)
         actionView.textSize = 13f
         actionView.isSingleLine = true
         actionView.setTextColor(
@@ -297,7 +300,7 @@ class AuroraSectionHeader @JvmOverloads constructor(
         actionView.setPadding(GlassMotion.dp(context, 10), 0, GlassMotion.dp(context, 4), 0)
         actionView.isClickable = true
         actionView.isFocusable = true
-        actionView.setBackgroundColor(Color.TRANSPARENT)
+        actionView.setBackgroundResource(R.drawable.bg_row_flat_selector)
         actionView.visibility = View.GONE
 
         addView(titleView)
@@ -329,15 +332,27 @@ class AuroraSectionHeader @JvmOverloads constructor(
 }
 
 /**
- * Semantic container classes for Track rows and 2-column Playlist cards preserving zero overdraw.
+ * Level 2 flat interactive list row (transparent resting state, static ripple & selected tint)
+ * avoiding GlassCard inflation, runtime GradientDrawable mutation, and borders on 60Hz lists.
  */
 class AuroraTrackRow @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : GlassCard(context, attrs, defStyleAttr) {
+) : LinearLayout(context, attrs, defStyleAttr) {
     init {
-        glassCompact = true
+        if (attrs != null) {
+            val oriTa = context.obtainStyledAttributes(attrs, intArrayOf(android.R.attr.orientation))
+            orientation = oriTa.getInt(0, HORIZONTAL)
+            oriTa.recycle()
+        } else {
+            orientation = HORIZONTAL
+        }
+        isClickable = true
+        isFocusable = true
+        minimumHeight = GlassMotion.dp(context, 48)
+        elevation = 0f
+        setBackgroundResource(R.drawable.bg_row_flat_selector)
     }
 }
 

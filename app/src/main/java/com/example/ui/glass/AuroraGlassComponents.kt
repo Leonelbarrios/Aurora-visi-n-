@@ -24,6 +24,7 @@ import androidx.appcompat.widget.AppCompatSeekBar
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.TextViewCompat
 import com.example.R
 import com.example.core.DeviceTierHelper
 import com.example.gaming.AuroraEngineMode
@@ -274,6 +275,7 @@ open class GlassButton @JvmOverloads constructor(
         )
         progressView.visibility = View.GONE
 
+        TextViewCompat.setTextAppearance(labelView, R.style.TextAppearance_Aurora_Body)
         labelView.setTextColor(
             AuroraThemeColors.resolve(context, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
         )
@@ -504,10 +506,12 @@ open class GlassChip @JvmOverloads constructor(
 
     init {
         orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
-        minimumHeight = GlassMotion.dp(context, 40)
+        val minTouch = GlassMotion.dp(context, 48)
+        minimumHeight = minTouch
+        minimumWidth = minTouch
         val padH = GlassMotion.dp(context, 12)
         val padV = GlassMotion.dp(context, 8)
         setPadding(padH, padV, padH, padV)
@@ -518,6 +522,7 @@ open class GlassChip @JvmOverloads constructor(
         }
         iconView.visibility = View.GONE
 
+        TextViewCompat.setTextAppearance(labelView, R.style.TextAppearance_Aurora_Caption)
         labelView.textSize = 13f
         labelView.isSingleLine = true
         labelView.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -640,6 +645,7 @@ open class GlassSlider @JvmOverloads constructor(
 ) : AppCompatSeekBar(context, attrs, defStyleAttr) {
 
     init {
+        minimumHeight = GlassMotion.dp(context, 48)
         val accent = AuroraThemeColors.resolve(context, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
         progressTintList = ColorStateList.valueOf(accent)
         progressBackgroundTintList = ColorStateList.valueOf(

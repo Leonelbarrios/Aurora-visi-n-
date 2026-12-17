@@ -620,10 +620,8 @@ class LibraryFragment : Fragment() {
                         binding.btnLibrarySearch.glassTier = tier
                         binding.btnLibrarySort.glassTier = tier
                         binding.btnLibraryMore.glassTier = tier
-                        binding.librarySearchCard.glassTier = tier
                         binding.libraryEmptyCard.glassTier = tier
                         binding.btnLibraryEmptyAction.glassTier = tier
-                        binding.libraryBatchBar.glassTier = tier
                         binding.btnLibraryPlayAll.glassTier = tier
                         binding.btnLibraryShuffleAll.glassTier = tier
                         binding.tabAll.glassTier = tier
@@ -640,10 +638,8 @@ class LibraryFragment : Fragment() {
                         binding.btnLibrarySearch.refreshPersonalization()
                         binding.btnLibrarySort.refreshPersonalization()
                         binding.btnLibraryMore.refreshPersonalization()
-                        binding.librarySearchCard.refreshPersonalization()
                         binding.libraryEmptyCard.refreshPersonalization()
                         binding.btnLibraryEmptyAction.refreshPersonalization()
-                        binding.libraryBatchBar.refreshPersonalization()
                         binding.btnLibraryPlayAll.refreshPersonalization()
                         binding.btnLibraryShuffleAll.refreshPersonalization()
                         binding.tabAll.refreshPersonalization()

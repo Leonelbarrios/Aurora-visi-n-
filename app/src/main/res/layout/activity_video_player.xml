@@ -271,17 +271,16 @@
                     android:id="@+id/vp_time_current"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/plus_jakarta_sans"
                     android:minWidth="42dp"
                     android:text="0:00"
+                    android:textAppearance="@style/TextAppearance.Aurora.Timecode"
                     android:textColor="@color/aurora_soft_white"
-                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <com.example.ui.glass.AuroraGlassSlider
                     android:id="@+id/vp_seekbar"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="@dimen/aurora_touch_target_min"
                     android:layout_marginHorizontal="6dp"
                     android:layout_weight="1"
                     android:max="1000" />
@@ -290,12 +289,11 @@
                     android:id="@+id/vp_time_total"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/plus_jakarta_sans"
                     android:gravity="end"
                     android:minWidth="42dp"
                     android:text="0:00"
-                    android:textColor="@color/aurora_muted_silver"
-                    android:textSize="12sp" />
+                    android:textAppearance="@style/TextAppearance.Aurora.Timecode"
+                    android:textColor="@color/aurora_muted_silver" />
             </LinearLayout>
 
             <!-- Transport Controls -->

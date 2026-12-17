@@ -38,7 +38,6 @@ class VideoFolderAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(folder: VideoFolderGroup) {
-            binding.root.glassTier = glassTier
             binding.videoFolderName.text = folder.name
 
             val countLabel = if (folder.videos.size == 1) "1 vídeo" else "${folder.videos.size} vídeos"

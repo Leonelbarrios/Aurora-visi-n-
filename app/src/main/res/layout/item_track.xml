@@ -6,6 +6,7 @@
     android:layout_marginHorizontal="14dp"
     android:layout_marginVertical="2dp"
     android:clickable="true"
+    android:elevation="@dimen/aurora_elevation_flat"
     android:focusable="true"
     android:gravity="center_vertical"
     android:minHeight="62dp"
@@ -25,12 +26,12 @@
 
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/track_artwork"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="@dimen/aurora_row_artwork_size"
+        android:layout_height="@dimen/aurora_row_artwork_size"
         android:background="@drawable/bg_artwork_frame"
         android:contentDescription="Portada de canción"
         android:scaleType="centerCrop"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkRow" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -42,13 +43,11 @@
 
         <TextView
             android:id="@+id/track_title"
-            style="@style/AuroraBodyText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14.5sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong" />
 
         <TextView
             android:id="@+id/track_subtitle"
@@ -56,10 +55,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextSecondary"
-            android:textSize="12sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
     </LinearLayout>
 
     <TextView
@@ -68,10 +65,8 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
         android:layout_marginEnd="2dp"
-        android:fontFamily="@font/plus_jakarta_sans"
         android:maxLines="1"
-        android:textColor="?attr/auroraColorTextSecondary"
-        android:textSize="11.5sp" />
+        android:textAppearance="@style/TextAppearance.Aurora.Timecode" />
 
     <ImageButton
         android:id="@+id/btn_more"

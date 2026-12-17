@@ -6,6 +6,7 @@
     android:layout_marginHorizontal="12dp"
     android:layout_marginVertical="4dp"
     android:clickable="true"
+    android:elevation="@dimen/aurora_elevation_flat"
     android:focusable="true"
     android:gravity="center_vertical"
     android:minHeight="60dp"
@@ -31,21 +32,17 @@
 
         <TextView
             android:id="@+id/picker_playlist_name"
-            style="@style/AuroraBodyText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong" />
 
         <TextView
             android:id="@+id/picker_playlist_count"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:fontFamily="@font/plus_jakarta_sans"
-            android:textColor="?attr/auroraColorTextSecondary"
-            android:textSize="12sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
     </LinearLayout>
 </com.example.ui.glass.AuroraTrackRow>

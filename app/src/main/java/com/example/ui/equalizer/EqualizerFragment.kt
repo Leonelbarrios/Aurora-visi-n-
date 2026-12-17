@@ -120,9 +120,6 @@ class EqualizerFragment : Fragment() {
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
                         binding.btnEqBack.glassTier = tier
                         binding.btnEqReset.glassTier = tier
-                        binding.eqStatusBanner.glassTier = tier
-                        binding.eqEffectsCard.glassTier = tier
-                        bandHolders.forEach { it.root.glassTier = tier }
                         for (i in 0 until binding.eqPresetChips.childCount) {
                             (binding.eqPresetChips.getChildAt(i) as? GlassChip)?.glassTier = tier
                         }
@@ -143,9 +140,6 @@ class EqualizerFragment : Fragment() {
                         )
                         binding.btnEqBack.refreshPersonalization()
                         binding.btnEqReset.refreshPersonalization()
-                        binding.eqStatusBanner.refreshPersonalization()
-                        binding.eqEffectsCard.refreshPersonalization()
-                        bandHolders.forEach { it.root.refreshPersonalization() }
                         for (i in 0 until binding.eqPresetChips.childCount) {
                             (binding.eqPresetChips.getChildAt(i) as? GlassChip)?.refreshPersonalization()
                         }
@@ -233,10 +227,8 @@ class EqualizerFragment : Fragment() {
         bandHolders.clear()
         val inflater = LayoutInflater.from(requireContext())
         val span = (maxMb - minMb).coerceAtLeast(1)
-        val tier = AuroraGlassTier.fromEngineMode(viewModel.engineSpec.value.mode)
         freqs.forEachIndexed { idx, freqHz ->
             val item = ItemEqBandBinding.inflate(inflater, binding.eqBandsContainer, false)
-            item.root.glassTier = tier
             item.bandFreq.text = FormatUtils.formatFrequency(freqHz)
             item.bandSeekbar.max = span
             item.bandSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {

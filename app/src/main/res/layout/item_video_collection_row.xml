@@ -6,6 +6,7 @@
     android:layout_marginHorizontal="10dp"
     android:layout_marginVertical="3dp"
     android:clickable="true"
+    android:elevation="@dimen/aurora_elevation_flat"
     android:focusable="true"
     android:gravity="center_vertical"
     android:minHeight="64dp"
@@ -21,7 +22,7 @@
         android:contentDescription="Miniatura de vídeo en colección"
         android:scaleType="centerInside"
         android:src="@drawable/ic_video"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.Artwork" />
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkRow" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -32,13 +33,11 @@
 
         <TextView
             android:id="@+id/video_col_row_title"
-            style="@style/AuroraBodyText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong" />
 
         <TextView
             android:id="@+id/video_col_row_subtitle"
@@ -46,10 +45,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
-            android:fontFamily="@font/plus_jakarta_sans"
             android:maxLines="1"
-            android:textColor="?attr/auroraColorTextSecondary"
-            android:textSize="12sp" />
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
     </LinearLayout>
 
     <ImageView

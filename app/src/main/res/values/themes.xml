@@ -12,8 +12,10 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
 
         <item name="auroraColorCanvas">@color/aurora_obsidian</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_dark_canvas_secondary</item>
         <item name="auroraColorCanvasGlowTop">@color/aurora_dark_glow_top</item>
         <item name="auroraColorCanvasGlowMid">@color/aurora_dark_glow_mid</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_glass_balanced_fill</item>
         <item name="auroraColorCard">@color/aurora_dark_card_top</item>
         <item name="auroraColorCardBottom">@color/aurora_dark_card_bottom</item>
         <item name="auroraColorCardNav">@color/aurora_dark_nav_top</item>
@@ -25,7 +27,9 @@
         <item name="auroraColorCardSolid">@color/aurora_graphite_surface</item>
         <item name="auroraColorTextPrimary">@color/aurora_soft_white</item>
         <item name="auroraColorTextSecondary">@color/aurora_muted_silver</item>
+        <item name="auroraColorTextDisabled">@color/aurora_dark_text_disabled</item>
         <item name="auroraColorAccent">@color/aurora_ice_cyan</item>
+        <item name="auroraColorDivider">@color/aurora_dark_divider</item>
         <item name="auroraColorBorder">@color/aurora_glass_border</item>
         <item name="auroraColorBorderSubtle">@color/aurora_glass_border_subtle</item>
         <item name="auroraColorBorderSpecular">@color/aurora_dark_specular</item>
@@ -34,6 +38,11 @@
         <item name="auroraColorHandle">@color/aurora_dark_handle</item>
         <item name="auroraColorPillActiveTop">@color/aurora_glass_selected_top</item>
         <item name="auroraColorPillActiveBottom">@color/aurora_pill_active_bottom</item>
+        <item name="auroraColorStateSuccess">@color/aurora_mint_active</item>
+        <item name="auroraColorStateWarning">@color/aurora_gold_accent</item>
+        <item name="auroraColorStateWarningFill">@color/aurora_warning_fill_dark</item>
+        <item name="auroraColorStateError">@color/aurora_error_coral</item>
+        <item name="auroraColorStateErrorFill">@color/aurora_error_fill</item>
     </style>
 
     <style name="Theme.AuroraMusic.Light" parent="Theme.Material3.Light.NoActionBar">
@@ -48,8 +57,10 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
 
         <item name="auroraColorCanvas">@color/aurora_light_canvas</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_light_canvas_secondary</item>
         <item name="auroraColorCanvasGlowTop">@color/aurora_light_glow_top</item>
         <item name="auroraColorCanvasGlowMid">@color/aurora_light_glow_mid</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_light_surface_bottom</item>
         <item name="auroraColorCard">@color/aurora_light_surface</item>
         <item name="auroraColorCardBottom">@color/aurora_light_surface_bottom</item>
         <item name="auroraColorCardNav">@color/aurora_light_nav</item>
@@ -61,7 +72,9 @@
         <item name="auroraColorCardSolid">@color/aurora_light_surface</item>
         <item name="auroraColorTextPrimary">@color/aurora_light_text</item>
         <item name="auroraColorTextSecondary">@color/aurora_light_muted</item>
+        <item name="auroraColorTextDisabled">@color/aurora_light_text_disabled</item>
         <item name="auroraColorAccent">@color/aurora_light_accent</item>
+        <item name="auroraColorDivider">@color/aurora_light_divider</item>
         <item name="auroraColorBorder">@color/aurora_light_border</item>
         <item name="auroraColorBorderSubtle">@color/aurora_light_border_subtle</item>
         <item name="auroraColorBorderSpecular">@color/aurora_light_border_specular</item>
@@ -70,6 +83,11 @@
         <item name="auroraColorHandle">@color/aurora_light_handle</item>
         <item name="auroraColorPillActiveTop">@color/aurora_glass_selected_top</item>
         <item name="auroraColorPillActiveBottom">@color/aurora_pill_active_bottom</item>
+        <item name="auroraColorStateSuccess">@color/aurora_emerald_deep</item>
+        <item name="auroraColorStateWarning">@color/aurora_gold_deep</item>
+        <item name="auroraColorStateWarningFill">@color/aurora_warning_fill_light</item>
+        <item name="auroraColorStateError">@color/aurora_coral_deep</item>
+        <item name="auroraColorStateErrorFill">@color/aurora_error_fill_light</item>
     </style>
 
     <!-- Accent Theme Overlays applied dynamically from Personalization Studio -->
@@ -128,14 +146,19 @@
     <!-- Backward-compatible alias -->
     <style name="Theme.MyApplication" parent="Theme.AuroraMusic" />
 
+    <style name="ShapeAppearance.Aurora.ArtworkRow" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/aurora_radius_artwork_row</item>
+    </style>
+
     <style name="ShapeAppearance.Aurora.Artwork" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">12dp</item>
+        <item name="cornerSize">@dimen/aurora_radius_artwork_grid</item>
     </style>
 
     <style name="ShapeAppearance.Aurora.ArtworkLarge" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">26dp</item>
+        <item name="cornerSize">@dimen/aurora_radius_hero</item>
     </style>
 
     <style name="ShapeAppearance.Aurora.Circle" parent="">

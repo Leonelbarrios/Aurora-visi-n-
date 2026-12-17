@@ -54,36 +54,38 @@
                     android:id="@+id/np_format_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_badge_pill"
+                    android:background="@drawable/bg_badge_pill_touch"
                     android:clickable="true"
                     android:contentDescription="Estado de formato y ecualizador"
                     android:ellipsize="end"
                     android:focusable="true"
-                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="center"
                     android:maxLines="1"
+                    android:minHeight="@dimen/aurora_touch_target_min"
+                    android:minWidth="@dimen/aurora_touch_target_min"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="OFFLINE · DSP DIRECTO"
-                    android:textColor="?attr/auroraColorAccent"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
+                    android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+                    android:textColor="?attr/auroraColorAccent" />
 
                 <TextView
                     android:id="@+id/np_speed_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_badge_pill"
+                    android:background="@drawable/bg_badge_pill_touch"
                     android:clickable="true"
                     android:contentDescription="Cambiar velocidad de reproducción"
                     android:focusable="true"
-                    android:fontFamily="@font/plus_jakarta_sans"
-                    android:paddingHorizontal="9dp"
+                    android:gravity="center"
+                    android:minHeight="@dimen/aurora_touch_target_min"
+                    android:minWidth="@dimen/aurora_touch_target_min"
+                    android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="1.0x"
-                    android:textColor="?attr/auroraColorTextPrimary"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
+                    android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+                    android:textColor="?attr/auroraColorTextPrimary" />
             </LinearLayout>
 
             <com.example.ui.glass.AuroraGlassIconButton
@@ -138,13 +140,12 @@
 
                 <TextView
                     android:id="@+id/np_title"
-                    style="@style/AuroraDisplayTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:text="Sin pista activa"
-                    android:textSize="21sp" />
+                    android:textAppearance="@style/TextAppearance.Aurora.PlayerTitle" />
 
                 <TextView
                     android:id="@+id/np_artist_album"
@@ -152,9 +153,9 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:ellipsize="end"
-                    android:fontFamily="@font/plus_jakarta_sans"
                     android:maxLines="1"
                     android:text="AURORA"
+                    android:textAppearance="@style/TextAppearance.Aurora.Body"
                     android:textColor="?attr/auroraColorTextSecondary"
                     android:textSize="13.5sp" />
             </LinearLayout>
@@ -179,8 +180,8 @@
         <com.example.ui.glass.AuroraGlassSlider
             android:id="@+id/np_seekbar"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:layout_marginTop="10dp"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:layout_marginTop="4dp"
             android:max="1000" />
 
         <LinearLayout
@@ -193,18 +194,17 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:fontFamily="@font/plus_jakarta_sans"
+                android:paddingTop="2dp"
                 android:text="0:00"
-                android:textColor="?attr/auroraColorTextSecondary"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.Aurora.Timecode" />
 
             <TextView
                 android:id="@+id/np_sleep_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/plus_jakarta_sans"
+                android:paddingTop="2dp"
+                android:textAppearance="@style/TextAppearance.Aurora.Timecode"
                 android:textColor="@color/aurora_mint_active"
-                android:textSize="12sp"
                 android:visibility="gone" />
 
             <TextView
@@ -212,18 +212,20 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:fontFamily="@font/plus_jakarta_sans"
-                android:gravity="end"
+                android:gravity="top|end"
+                android:minHeight="@dimen/aurora_touch_target_min"
+                android:minWidth="@dimen/aurora_touch_target_min"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
                 android:text="-0:00"
-                android:textColor="?attr/auroraColorTextSecondary"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.Aurora.Timecode" />
         </LinearLayout>
 
         <!-- Spacious Primary Transport Deck -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="0dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -278,7 +280,7 @@
             android:id="@+id/np_bottom_actions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
