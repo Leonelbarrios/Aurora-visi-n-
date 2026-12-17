@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -85,6 +86,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     private var lastMiniRenderKey: String? = null
     private val splashController = AuroraSplashController()
     private var pendingOpenVideoJob: kotlinx.coroutines.Job? = null
+    private var pendingVideoSafRegrantExpectedUri: String? = null
     private val tabBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if (supportFragmentManager.backStackEntryCount == 0 && currentTab != TopTab.HOME) {
@@ -123,8 +125,20 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     private val videoSafFolderLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
+        val expectedTree = pendingVideoSafRegrantExpectedUri
         if (uri != null) {
-            viewModel.addVideoSafFolder(uri)
+            if (!expectedTree.isNullOrBlank()) {
+                lifecycleScope.launch {
+                    val outcome = viewModel.regrantVideoSafFolderResult(expectedTree, uri)
+                    if (outcome is com.example.core.SafRegrantOutcome.Recovered) {
+                        pendingVideoSafRegrantExpectedUri = null
+                    }
+                }
+            } else {
+                viewModel.addVideoSafFolder(uri)
+            }
+        } else {
+            pendingVideoSafRegrantExpectedUri = null
         }
     }
 
@@ -165,6 +179,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
             savedInstanceState.getString(STATE_CURRENT_TAB)?.let { saved ->
                 runCatching { TopTab.valueOf(saved) }.getOrNull()?.let { currentTab = it }
             }
+            pendingVideoSafRegrantExpectedUri = savedInstanceState.getString(STATE_PENDING_SAF_REGRANT_URI)
             updateNavHighlights()
             syncOverlayChromeVisibility()
             if (shouldOpenNowPlayingFromIntent(intent)) {
@@ -219,6 +234,9 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_CURRENT_TAB, currentTab.name)
+        if (!pendingVideoSafRegrantExpectedUri.isNullOrBlank()) {
+            outState.putString(STATE_PENDING_SAF_REGRANT_URI, pendingVideoSafRegrantExpectedUri)
+        }
     }
 
     override fun onStart() {
@@ -658,8 +676,12 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         safFolderLauncher.launch(null)
     }
 
-    override fun launchVideoSafFolderPicker() {
-        videoSafFolderLauncher.launch(null)
+    override fun launchVideoSafFolderPicker(expectedTreeUri: String?) {
+        pendingVideoSafRegrantExpectedUri = expectedTreeUri
+        val initialUri = expectedTreeUri?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { raw.toUri() }.getOrNull()
+        }
+        videoSafFolderLauncher.launch(initialUri)
     }
 
     override fun openLibraryScreen() {
@@ -859,6 +881,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         const val EXTRA_OPEN_NOW_PLAYING = "extra_open_now_playing"
         private const val TAG_NOW_PLAYING = "NOW_PLAYING"
         private const val STATE_CURRENT_TAB = "aurora_current_tab"
+        private const val STATE_PENDING_SAF_REGRANT_URI = "aurora_pending_saf_regrant_uri"
         @Volatile
         private var hasPlayedLaunchSplash = false
 

@@ -68,7 +68,7 @@ interface VideoRepository {
         currentIndex: Int,
         activeVideoUri: String?,
         positionMs: Long
-    ) {}
+    ): Result<Unit> = Result.success(Unit)
 
     fun acquirePlaybackQueueSession(sessionId: String) {}
     suspend fun releasePlaybackQueueSession(sessionId: String, deleteIfUnused: Boolean = true) {}

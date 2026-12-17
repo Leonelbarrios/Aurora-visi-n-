@@ -6,7 +6,7 @@ interface AuroraHostNavigator {
     fun requestAudioPermission()
     fun requestVideoPermission()
     fun launchSafFolderPicker()
-    fun launchVideoSafFolderPicker()
+    fun launchVideoSafFolderPicker(expectedTreeUri: String? = null)
     fun openLibraryScreen()
     fun openVideosScreen()
     fun openLibraryFolders()

@@ -17,6 +17,8 @@ import com.example.playback.AuroraEqualizerManager
 import com.example.playback.AuroraMediaCoordinator
 import com.example.playback.AuroraPlaybackController
 import com.example.preferences.AuroraPreferences
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +26,11 @@ import kotlinx.coroutines.launch
 
 class AuroraApplication : Application(), ComponentCallbacks2 {
 
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appScopeExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("AuroraAppScope", "Uncaught coroutine failure in AuroraApplication.appScope", throwable)
+    }
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + appScopeExceptionHandler)
 
     lateinit var preferences: AuroraPreferences
         private set

@@ -267,23 +267,38 @@ class Phase52CriticalFixesTest {
             ioDispatcher = Dispatchers.IO
         )
 
-        val createdIds = (0 until 16).map { i ->
+        // Register + acquire in concurrent waves of 4 (matching MAX_INACTIVE_PERSISTED_SESSIONS = 4)
+        // so sessions are acquired before >4 un-acquired registrations trigger pruning, then hammer
+        // all 16 active sessions concurrently for updateProgress, resolve, and release.
+        val created = (0 until 16).chunked(4).flatMap { batch ->
+            batch.map { i ->
+                async(Dispatchers.IO) {
+                    val uris = (0 until 20).map { j -> "content://media/external/video/media/${i * 100 + j}" }
+                    val id = customRepo.registerPlaybackQueueDurable(uris, startIndex = i % 5).getOrThrow()
+                    customRepo.acquirePlaybackQueueSession(id)
+                    Triple(i, id, uris)
+                }
+            }.awaitAll()
+        }
+
+        created.map { (i, id, uris) ->
             async(Dispatchers.IO) {
-                val uris = (0 until 20).map { j -> "content://media/external/video/media/${i * 100 + j}" }
-                val res = customRepo.registerPlaybackQueueDurable(uris, startIndex = i % 5)
-                val id = res.getOrThrow()
-                customRepo.acquirePlaybackQueueSession(id)
-                customRepo.updatePlaybackQueuePosition(id, currentIndex = (i + 3) % 20, activeVideoUri = uris[(i + 3) % 20], positionMs = 9_999L)
+                val updateRes = customRepo.updatePlaybackQueuePosition(
+                    id,
+                    currentIndex = (i + 3) % 20,
+                    activeVideoUri = uris[(i + 3) % 20],
+                    positionMs = 9_999L
+                )
+                assertTrue("Active acquired session update must succeed", updateRes.isSuccess)
                 val resolved = customRepo.resolvePlaybackQueueSession(id)
                 assertNotNull(resolved)
                 assertEquals(20, resolved!!.queueUris.size)
                 assertEquals((i + 3) % 20, resolved.currentIndex)
-                id
             }
         }.awaitAll()
 
         // Acquire/release concurrently
-        createdIds.map { id ->
+        created.map { (_, id, _) ->
             async(Dispatchers.IO) {
                 customRepo.releasePlaybackQueueSession(id, deleteIfUnused = true)
             }

@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Log
 import android.util.Rational
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -28,6 +29,7 @@ import android.widget.PopupMenu
 import android.widget.SeekBar
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -45,6 +47,8 @@ import com.example.AuroraApplication
 import com.example.R
 import com.example.core.FormatUtils
 import com.example.core.SafPermissionHelper
+import com.example.core.SafRegrantOutcome
+import com.example.core.SafSourceOrigin
 import com.example.databinding.ActivityVideoPlayerBinding
 import com.example.domain.model.VideoAspectMode
 import com.example.domain.model.VideoItem
@@ -105,6 +109,16 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var restoredExternalSubName: String? = null
     private var activeQueueSessionId: String? = null
     private var acquiredSessionId: String? = null
+    private var pendingRegrantTreeUri: String? = null
+
+    @VisibleForTesting
+    internal var lastQueuePersistErrorForTest: String? = null
+
+    @VisibleForTesting
+    internal var lastSafRegrantOutcomeForTest: SafRegrantOutcome? = null
+
+    @VisibleForTesting
+    internal var lastUnknownOriginRecoveryShownForTest: Boolean = false
 
     private val subtitlePickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -121,28 +135,123 @@ class VideoPlayerActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            val granted = SafPermissionHelper.takePersistableReadPermission(this, uri)
-            if (!granted) {
+            lifecycleScope.launch {
+                handleSafRegrantSelection(uri)
+            }
+        }
+    }
+
+    private fun resolveExpectedTreeForCurrentVideo(knownVideoSafUris: Set<String>): String? {
+        val current = videoController.state.value.video ?: return null
+        return SafPermissionHelper.resolveExpectedTreeUriForVideo(
+            videoUriString = current.contentUri,
+            folderPath = current.folderPath,
+            knownSafTreeUris = knownVideoSafUris
+        )
+    }
+
+    @VisibleForTesting
+    internal fun setPendingRegrantTreeUriForTest(treeUri: String?) {
+        pendingRegrantTreeUri = treeUri
+    }
+
+    @VisibleForTesting
+    internal suspend fun handleSafRegrantSelection(uri: Uri): SafRegrantOutcome {
+        val granted = SafPermissionHelper.takePersistableReadPermission(this, uri)
+        if (!granted) {
+            Snackbar.make(
+                binding.root,
+                "No se pudo conservar el permiso persistente de esa carpeta.",
+                Snackbar.LENGTH_LONG
+            ).show()
+            return SafRegrantOutcome.NoPermissionPersisted.also { lastSafRegrantOutcomeForTest = it }
+        }
+
+        val snap = app.preferences.getSnapshot()
+        val expectedTree = pendingRegrantTreeUri
+            ?: resolveExpectedTreeForCurrentVideo(snap.videoSafFolderUris)
+        val selectedStr = uri.toString()
+        val curUri = videoController.state.value.video?.contentUri
+
+        if (!expectedTree.isNullOrBlank() &&
+            !SafPermissionHelper.isSameSafTree(expectedTree, selectedStr)
+        ) {
+            val usedByAny = snap.safFolderUris + snap.videoSafFolderUris
+            SafPermissionHelper.releasePersistableReadPermissionIfUnused(
+                this,
+                selectedStr,
+                usedByAny
+            )
+            Snackbar.make(
+                binding.root,
+                "Carpeta incorrecta. Selecciona nuevamente la carpeta original del vídeo para recuperar el acceso.",
+                Snackbar.LENGTH_LONG
+            ).show()
+            return SafRegrantOutcome.WrongFolderSelected(
+                expectedTreeUri = expectedTree,
+                selectedTreeUri = selectedStr
+            ).also { lastSafRegrantOutcomeForTest = it }
+        }
+
+        if (expectedTree.isNullOrBlank()) {
+            val accessible = !curUri.isNullOrBlank() &&
+                VideoMediaScanner(this).isContentUriAccessible(curUri)
+            if (!accessible) {
+                val usedByAny = snap.safFolderUris + snap.videoSafFolderUris
+                SafPermissionHelper.releasePersistableReadPermissionIfUnused(
+                    this,
+                    selectedStr,
+                    usedByAny
+                )
                 Snackbar.make(
                     binding.root,
-                    "No se pudo conservar el permiso persistente de esa carpeta.",
+                    "La carpeta elegida no desbloqueó este archivo. Selecciona la carpeta exacta que lo contiene.",
                     Snackbar.LENGTH_LONG
                 ).show()
-                return@registerForActivityResult
+                return SafRegrantOutcome.WrongFolderSelected(
+                    expectedTreeUri = curUri.orEmpty(),
+                    selectedTreeUri = selectedStr
+                ).also { lastSafRegrantOutcomeForTest = it }
             }
-            lifecycleScope.launch {
-                app.preferences.addVideoSafFolder(uri.toString())
-                app.videoRepository.validateVideoSafAccess()
-                val curUri = videoController.state.value.video?.contentUri
-                if (!curUri.isNullOrBlank() && VideoMediaScanner(this@VideoPlayerActivity).isContentUriAccessible(curUri)) {
-                    videoController.retryCurrentPlayback()
-                } else {
-                    Snackbar.make(
-                        binding.root,
-                        "Carpeta añadida. Si el archivo sigue inaccesible, selecciona la carpeta exacta que lo contiene o pasa al siguiente.",
-                        Snackbar.LENGTH_LONG
-                    ).show()
-                }
+        }
+
+        val canonicalToSave = expectedTree?.takeIf { it.isNotBlank() } ?: selectedStr
+        app.preferences.addVideoSafFolder(canonicalToSave)
+        app.videoRepository.validateVideoSafAccess()
+        pendingRegrantTreeUri = null
+
+        if (!curUri.isNullOrBlank() && VideoMediaScanner(this).isContentUriAccessible(curUri)) {
+            videoController.retryCurrentPlayback()
+        } else {
+            Snackbar.make(
+                binding.root,
+                "Permiso de la carpeta restaurado. Pulsa Reintentar para reproducir el archivo.",
+                Snackbar.LENGTH_LONG
+            ).show()
+        }
+        return SafRegrantOutcome.Recovered(canonicalToSave).also { lastSafRegrantOutcomeForTest = it }
+    }
+
+    private fun persistQueueSessionProgressAsync(
+        sessionId: String,
+        index: Int,
+        activeUri: String?,
+        posMs: Long
+    ) {
+        app.appScope.launch {
+            val result = app.videoRepository.updatePlaybackQueuePosition(
+                sessionId = sessionId,
+                currentIndex = index,
+                activeVideoUri = activeUri,
+                positionMs = posMs
+            )
+            result.onFailure { err ->
+                Log.w(
+                    "VideoPlayerActivity",
+                    "Failed to persist queue progress for session=$sessionId idx=$index posMs=$posMs",
+                    err
+                )
+                lastQueuePersistErrorForTest = err.message ?: err.javaClass.simpleName
             }
         }
     }
@@ -175,14 +284,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             onQueuePlaybackUpdated = { index, activeUri, posMs ->
                 val sessionId = activeQueueSessionId
                 if (!sessionId.isNullOrBlank()) {
-                    app.appScope.launch {
-                        app.videoRepository.updatePlaybackQueuePosition(
-                            sessionId = sessionId,
-                            currentIndex = index,
-                            activeVideoUri = activeUri,
-                            positionMs = posMs
-                        )
-                    }
+                    persistQueueSessionProgressAsync(sessionId, index, activeUri, posMs)
                 }
             }
         }
@@ -206,6 +308,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             restoredQueueSessionId = savedInstanceState.getString(KEY_STATE_QUEUE_SESSION_ID)
             restoredExternalSubUri = savedInstanceState.getString(KEY_STATE_EXTERNAL_SUB_URI)
             restoredExternalSubName = savedInstanceState.getString(KEY_STATE_EXTERNAL_SUB_NAME)
+            pendingRegrantTreeUri = savedInstanceState.getString(KEY_STATE_PENDING_REGRANT_TREE_URI)
         }
 
         val initialPrefs = app.preferences.getInitialSnapshotBlocking()
@@ -272,6 +375,9 @@ class VideoPlayerActivity : AppCompatActivity() {
                 outState.putString(KEY_STATE_EXTERNAL_SUB_NAME, subName)
             }
         }
+        if (!pendingRegrantTreeUri.isNullOrBlank()) {
+            outState.putString(KEY_STATE_PENDING_REGRANT_TREE_URI, pendingRegrantTreeUri)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -314,14 +420,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         val activePos = videoController.exoPlayer?.currentPosition?.coerceAtLeast(0L)
             ?: videoController.state.value.positionMs
         if (!sessionId.isNullOrBlank() && !activeUri.isNullOrBlank()) {
-            app.appScope.launch {
-                app.videoRepository.updatePlaybackQueuePosition(
-                    sessionId = sessionId,
-                    currentIndex = activeIdx,
-                    activeVideoUri = activeUri,
-                    positionMs = activePos
-                )
-            }
+            persistQueueSessionProgressAsync(sessionId, activeIdx, activeUri, activePos)
         }
         if (!isInPictureInPictureModeSafely() && !isChangingConfigurations) {
             videoController.pause()
@@ -502,25 +601,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.btnVpUnlockOverlay.setOnClickListener { setTouchLocked(false) }
 
         binding.btnVpErrorSaf.setOnClickListener {
-            val currentVideo = videoController.state.value.video
-            if (currentVideo?.isSafSource == true) {
-                safRegrantLauncher.launch(null)
-            } else {
-                val opened = runCatching {
-                    startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", packageName, null)
-                        }
-                    )
-                }.isSuccess
-                if (!opened) {
-                    Snackbar.make(
-                        binding.root,
-                        "Abre los Ajustes de la aplicación y concede permiso de acceso a Vídeos.",
-                        Snackbar.LENGTH_LONG
-                    ).show()
-                }
-            }
+            triggerPermissionRecoveryForCurrentVideo()
         }
         binding.btnVpErrorRetry.setOnClickListener {
             videoController.retryCurrentPlayback()
@@ -837,7 +918,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             )
             if (!savedExtSubUriSnap.isNullOrBlank()) {
                 runCatching {
-                    videoController.attachExternalSubtitle(Uri.parse(savedExtSubUriSnap), savedExtSubNameSnap)
+                    videoController.attachExternalSubtitle(savedExtSubUriSnap.toUri(), savedExtSubNameSnap)
                 }
             }
             showHudTemporarily()
@@ -1477,6 +1558,70 @@ class VideoPlayerActivity : AppCompatActivity() {
         )
     }
 
+    @VisibleForTesting
+    internal fun triggerPermissionRecoveryForCurrentVideo() {
+        val currentVideo = videoController.state.value.video ?: return
+        lifecycleScope.launch {
+            val snap = app.preferences.getSnapshot()
+            val origin = SafPermissionHelper.classifyVideoSourceOrigin(
+                context = this@VideoPlayerActivity,
+                videoUriString = currentVideo.contentUri,
+                knownSafTreeUris = snap.videoSafFolderUris,
+                knownFolderPath = currentVideo.folderPath,
+                knownIsSafFlag = if (currentVideo.isSafSource) true else null
+            )
+            when (origin) {
+                SafSourceOrigin.SAF_TREE -> {
+                    val expectedTree = SafPermissionHelper.resolveExpectedTreeUriForVideo(
+                        videoUriString = currentVideo.contentUri,
+                        folderPath = currentVideo.folderPath,
+                        knownSafTreeUris = snap.videoSafFolderUris
+                    )
+                    pendingRegrantTreeUri = expectedTree
+                    val initialUri = expectedTree?.takeIf { it.isNotBlank() }?.let {
+                        runCatching { it.toUri() }.getOrNull()
+                    }
+                    safRegrantLauncher.launch(initialUri)
+                }
+                SafSourceOrigin.MEDIA_STORE -> openAppDetailsSettings()
+                SafSourceOrigin.UNKNOWN -> {
+                    lastUnknownOriginRecoveryShownForTest = true
+                    GlassDialog.builder(this@VideoPlayerActivity)
+                        .setTitle("Recuperar acceso al vídeo")
+                        .setMessage(
+                            "No se pudo determinar automáticamente si el permiso pertenece a una carpeta SAF o a la biblioteca local. Elige cómo quieres recuperar el acceso:"
+                        )
+                        .setPositiveButton("Elegir carpeta SAF") { _, _ ->
+                            pendingRegrantTreeUri = null
+                            safRegrantLauncher.launch(null)
+                        }
+                        .setNeutralButton("Ajustes de la app") { _, _ ->
+                            openAppDetailsSettings()
+                        }
+                        .setNegativeButton("Cancelar", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun openAppDetailsSettings() {
+        val opened = runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+            )
+        }.isSuccess
+        if (!opened) {
+            Snackbar.make(
+                binding.root,
+                "Abre los Ajustes de la aplicación y concede permiso de acceso a Vídeos.",
+                Snackbar.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun buildFallbackQueueItem(uri: String): VideoItem {
         val hist = app.videoRepository.getCachedHistoryForVideo(uri)
         val parsedLastSegment = runCatching { uri.toUri().lastPathSegment }.getOrNull()
@@ -1487,8 +1632,21 @@ class VideoPlayerActivity : AppCompatActivity() {
             ?: "Vídeo"
         val cleanTitle = hist?.title?.takeIf { it.isNotBlank() }
             ?: display.substringBeforeLast('.').ifBlank { display }
-        val isSaf = uri.contains(".documents/", ignoreCase = true) ||
-            uri.contains("com.android.externalstorage", ignoreCase = true)
+        val knownVideoSafUris = app.preferences.getInitialSnapshotBlocking().videoSafFolderUris
+        val origin = SafPermissionHelper.classifyVideoSourceOrigin(
+            context = this,
+            videoUriString = uri,
+            knownSafTreeUris = knownVideoSafUris
+        )
+        val resolvedTree = if (origin == SafSourceOrigin.SAF_TREE) {
+            SafPermissionHelper.resolveExpectedTreeUriForVideo(
+                videoUriString = uri,
+                folderPath = null,
+                knownSafTreeUris = knownVideoSafUris
+            )
+        } else {
+            null
+        }
         return VideoItem(
             id = uri.hashCode().toLong(),
             contentUri = uri,
@@ -1499,10 +1657,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             width = 0,
             height = 0,
             mimeType = "",
-            folderPath = "",
-            folderName = if (isSaf) "SAF" else "",
+            folderPath = resolvedTree ?: "",
+            folderName = if (origin == SafSourceOrigin.SAF_TREE) "SAF" else "",
             dateAddedSec = 0L,
-            isSafSource = isSaf,
+            isSafSource = origin == SafSourceOrigin.SAF_TREE,
             lastPositionMs = hist?.positionMs ?: 0L,
             isFavorite = hist?.isFavorite ?: false,
             isCompleted = hist?.isCompleted ?: false,
@@ -1526,6 +1684,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val KEY_STATE_QUEUE_SESSION_ID = "state_queue_session_id"
         private const val KEY_STATE_EXTERNAL_SUB_URI = "state_external_sub_uri"
         private const val KEY_STATE_EXTERNAL_SUB_NAME = "state_external_sub_name"
+        private const val KEY_STATE_PENDING_REGRANT_TREE_URI = "state_pending_regrant_tree_uri"
 
         const val EXTRA_VIDEO_ID = "extra_video_id"
         const val EXTRA_VIDEO_URI = "extra_video_uri"

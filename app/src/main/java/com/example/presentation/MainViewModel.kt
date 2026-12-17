@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.AuroraApplication
 import com.example.core.PermissionHelper
 import com.example.core.SafPermissionHelper
+import com.example.core.SafRegrantOutcome
 import com.example.domain.repository.SafFolderAccessStatus
 import com.example.data.local.AuroraDatabase
 import com.example.domain.model.AuroraAccentStyle
@@ -588,8 +589,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             preferences.addVideoSafFolder(uri.toString())
+            videoRepository.validateVideoSafAccess()
             videoRepository.scanVideos(incremental = false)
         }
+    }
+
+    fun regrantVideoSafFolder(expectedTreeUri: String?, selectedUri: Uri) {
+        viewModelScope.launch {
+            regrantVideoSafFolderResult(expectedTreeUri, selectedUri)
+        }
+    }
+
+    suspend fun regrantVideoSafFolderResult(
+        expectedTreeUri: String?,
+        selectedUri: Uri
+    ): SafRegrantOutcome {
+        val persisted = SafPermissionHelper.takePersistableReadPermission(app, selectedUri)
+        if (!persisted) {
+            _safStatusMessage.tryEmit(
+                "No se pudo conservar el permiso persistente de la carpeta de vídeo. Vuelve a seleccionarla."
+            )
+            return SafRegrantOutcome.NoPermissionPersisted
+        }
+        val selectedStr = selectedUri.toString()
+        val snap = preferences.getSnapshot()
+        if (!expectedTreeUri.isNullOrBlank() &&
+            !SafPermissionHelper.isSameSafTree(expectedTreeUri, selectedStr)
+        ) {
+            val usedByAnyLibrary = snap.safFolderUris + snap.videoSafFolderUris
+            SafPermissionHelper.releasePersistableReadPermissionIfUnused(
+                app,
+                selectedStr,
+                usedByAnyLibrary
+            )
+            _safStatusMessage.tryEmit(
+                "Carpeta incorrecta. Selecciona nuevamente la carpeta original cuyo permiso SAF se perdió."
+            )
+            return SafRegrantOutcome.WrongFolderSelected(
+                expectedTreeUri = expectedTreeUri,
+                selectedTreeUri = selectedStr
+            )
+        }
+        val canonicalToSave = expectedTreeUri?.takeIf { it.isNotBlank() } ?: selectedStr
+        preferences.addVideoSafFolder(canonicalToSave)
+        videoRepository.validateVideoSafAccess()
+        videoRepository.scanVideos(incremental = false)
+        return SafRegrantOutcome.Recovered(canonicalToSave)
     }
 
     fun removeVideoSafFolder(uriStr: String) {
@@ -597,6 +642,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             preferences.removeVideoSafFolder(uriStr)
             val audioSafs = preferences.getSnapshot().safFolderUris
             SafPermissionHelper.releasePersistableReadPermissionIfUnused(app, uriStr, audioSafs)
+            videoRepository.validateVideoSafAccess()
             videoRepository.scanVideos(incremental = false)
         }
     }

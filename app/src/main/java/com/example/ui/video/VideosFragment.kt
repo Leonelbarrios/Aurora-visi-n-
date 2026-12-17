@@ -193,7 +193,23 @@ class VideosFragment : Fragment() {
         binding.btnVideosMore.setOnClickListener { anchor -> showOverflowMenu(anchor, navigator) }
 
         binding.btnVideosSafRegrant.setOnClickListener {
-            navigator?.launchVideoSafFolderPicker()
+            val revoked = viewModel.revokedVideoSafFolders.value
+            when {
+                revoked.size <= 1 -> {
+                    navigator?.launchVideoSafFolderPicker(revoked.firstOrNull()?.treeUri)
+                }
+                else -> {
+                    val names = revoked.map { it.displayName }.toTypedArray()
+                    GlassDialog.builder(requireContext())
+                        .setTitle("Recuperar carpeta SAF")
+                        .setItems(names) { dialog, which ->
+                            navigator?.launchVideoSafFolderPicker(revoked[which].treeUri)
+                            dialog.dismiss()
+                        }
+                        .setNegativeButton("Cancelar", null)
+                        .show()
+                }
+            }
         }
         binding.btnVideosSafDismiss.setOnClickListener {
             val revoked = viewModel.revokedVideoSafFolders.value

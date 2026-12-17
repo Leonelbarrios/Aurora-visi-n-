@@ -32,24 +32,32 @@ class VideoQueueSessionStore(
     @VisibleForTesting
     internal var writeFailureHook: ((String) -> Unit)? = null
 
+    @VisibleForTesting
+    internal var forcePreOreoReplaceForTest: Boolean = false
+
+    @VisibleForTesting
+    internal var renameStepOverrideForTest: ((source: File, dest: File) -> Boolean?)? = null
+
     suspend fun writeSession(
         session: VideoQueueSessionData,
-        activeSessionIds: Set<String> = emptySet()
+        activeSessionIds: Set<String> = emptySet(),
+        activeSessionIdsProvider: (() -> Set<String>)? = null
     ) {
         if (session.sessionId.isBlank() || session.queueUris.isEmpty()) {
             throw IllegalArgumentException("Cannot persist blank or empty playback queue session")
         }
         storeMutex.withLock {
-            writeFailureHook?.invoke(session.sessionId)
             ensureDirExists()
+            recoverOrphanBackupsLocked()
             cleanupOrphanTempFilesLocked()
 
             val target = sessionFile(session.sessionId)
             val temp = File(sessionsDir, "${safeFileKey(session.sessionId)}.tmp.${System.nanoTime()}")
             writeAtomically(session, temp, target)
 
+            val effectiveActiveIds = activeSessionIdsProvider?.invoke() ?: activeSessionIds
             pruneInactiveSessionsLocked(
-                activeSessionIds = activeSessionIds,
+                activeSessionIds = effectiveActiveIds,
                 protectedSessionIds = setOf(session.sessionId),
                 maxInactiveSessions = MAX_INACTIVE_PERSISTED_SESSIONS
             )
@@ -60,6 +68,7 @@ class VideoQueueSessionStore(
         if (sessions.isEmpty()) return
         storeMutex.withLock {
             ensureDirExists()
+            recoverOrphanBackupsLocked()
             cleanupOrphanTempFilesLocked()
             for (session in sessions) {
                 if (session.sessionId.isBlank() || session.queueUris.isEmpty()) continue
@@ -76,6 +85,9 @@ class VideoQueueSessionStore(
         if (sessionId.isBlank()) return null
         return storeMutex.withLock {
             val file = sessionFile(sessionId)
+            if (!file.exists()) {
+                recoverBackupForKeyLocked(safeFileKey(sessionId))
+            }
             if (!file.exists() || !file.isFile) return@withLock null
             parseSessionFile(file)
         }
@@ -86,12 +98,15 @@ class VideoQueueSessionStore(
         currentIndex: Int,
         activeVideoUri: String?,
         positionMs: Long
-    ) {
-        if (sessionId.isBlank()) return
-        storeMutex.withLock {
+    ): VideoQueueSessionData? {
+        if (sessionId.isBlank()) return null
+        return storeMutex.withLock {
+            ensureDirExists()
+            recoverOrphanBackupsLocked()
+            cleanupOrphanTempFilesLocked()
             val file = sessionFile(sessionId)
-            if (!file.exists() || !file.isFile) return@withLock
-            val current = parseSessionFile(file) ?: return@withLock
+            if (!file.exists() || !file.isFile) return@withLock null
+            val current = parseSessionFile(file) ?: return@withLock null
             val clampedIdx = currentIndex.coerceIn(0, current.queueUris.lastIndex)
             val updated = current.copy(
                 currentIndex = clampedIdx,
@@ -101,6 +116,7 @@ class VideoQueueSessionStore(
             )
             val temp = File(sessionsDir, "${safeFileKey(sessionId)}.tmp.${System.nanoTime()}")
             writeAtomically(updated, temp, file)
+            updated
         }
     }
 
@@ -110,7 +126,7 @@ class VideoQueueSessionStore(
             val key = safeFileKey(sessionId)
             sessionFile(sessionId).delete()
             sessionsDir.listFiles()?.forEach { f ->
-                if (f.name.startsWith("$key.tmp")) {
+                if (f.name.startsWith("$key.tmp") || f.name.startsWith("$key.bak")) {
                     f.delete()
                 }
             }
@@ -119,6 +135,7 @@ class VideoQueueSessionStore(
 
     suspend fun listPersistedSessionIds(): List<String> = storeMutex.withLock {
         if (!sessionsDir.exists()) return@withLock emptyList()
+        recoverOrphanBackupsLocked()
         sessionsDir.listFiles()
             ?.asSequence()
             ?.filter { it.isFile && it.name.endsWith(".json") }
@@ -142,6 +159,52 @@ class VideoQueueSessionStore(
         sessionsDir.listFiles()?.forEach { file ->
             if (file.isFile && file.name.contains(".tmp")) {
                 file.delete()
+            }
+        }
+    }
+
+    private fun recoverOrphanBackupsLocked() {
+        val backups = sessionsDir.listFiles()
+            ?.filter { it.isFile && it.name.contains(".bak.") }
+            .orEmpty()
+        for (bak in backups) {
+            val key = bak.name.substringBefore(".bak.")
+            if (key.isBlank()) {
+                bak.delete()
+                continue
+            }
+            val target = File(sessionsDir, "$key.json")
+            if (target.exists() && parseSessionFile(target) != null) {
+                bak.delete()
+            } else {
+                val parsedBak = parseSessionFile(bak)
+                if (parsedBak != null) {
+                    if (bak.renameTo(target) && target.exists()) {
+                        bak.delete()
+                    } else if (copyAndSync(bak, target) && parseSessionFile(target) != null) {
+                        bak.delete()
+                    }
+                } else {
+                    bak.delete()
+                }
+            }
+        }
+    }
+
+    private fun recoverBackupForKeyLocked(key: String) {
+        val matching = sessionsDir.listFiles()
+            ?.filter { it.isFile && it.name.startsWith("$key.bak.") }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+        val target = File(sessionsDir, "$key.json")
+        for (bak in matching) {
+            if (!target.exists() && parseSessionFile(bak) != null) {
+                if (bak.renameTo(target) || (copyAndSync(bak, target) && parseSessionFile(target) != null)) {
+                    bak.delete()
+                    break
+                }
+            } else {
+                bak.delete()
             }
         }
     }
@@ -186,24 +249,18 @@ class VideoQueueSessionStore(
         targetFile: File
     ) {
         try {
+            writeFailureHook?.invoke(session.sessionId)
             val payload = encodeSession(session).toByteArray(StandardCharsets.UTF_8)
             FileOutputStream(tempFile).use { fos ->
                 fos.write(payload)
                 fos.flush()
                 runCatching { fos.fd.sync() }
             }
-            val moved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Api26FileMover.moveAtomically(tempFile, targetFile)
-            } else {
-                // POSIX rename(2) within the same directory replaces targetFile atomically on ext4/f2fs
-                tempFile.renameTo(targetFile) || run {
-                    if (targetFile.exists()) targetFile.delete()
-                    tempFile.renameTo(targetFile)
-                }
-            }
-            if (!moved || !targetFile.exists()) {
-                throw IOException("Atomic move failed for session ${session.sessionId}")
-            }
+            replaceTargetFileSafely(
+                tempFile = tempFile,
+                targetFile = targetFile,
+                sessionId = session.sessionId
+            )
         } catch (t: Throwable) {
             tempFile.delete()
             if (t is IOException) throw t
@@ -211,9 +268,75 @@ class VideoQueueSessionStore(
         }
     }
 
+    private fun replaceTargetFileSafely(
+        tempFile: File,
+        targetFile: File,
+        sessionId: String
+    ) {
+        if (!forcePreOreoReplaceForTest && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (Api26FileMover.moveWithNio(tempFile, targetFile) && targetFile.exists()) {
+                return
+            }
+        }
+
+        // Attempt direct single-call POSIX rename(2) first; leaves existing targetFile intact if refused.
+        if (performRename(tempFile, targetFile) && targetFile.exists()) {
+            return
+        }
+
+        if (!targetFile.exists()) {
+            throw IOException("Failed to move temp file into new session $sessionId")
+        }
+
+        // Best-effort integrity-first replacement for API 24-25 when direct overwrite fails:
+        // create and sync a verified backup BEFORE removing targetFile, with rollback on failure.
+        val backupFile = File(sessionsDir, "${safeFileKey(sessionId)}.bak.${System.nanoTime()}")
+        val backupCreated = copyAndSync(targetFile, backupFile) && parseSessionFile(backupFile) != null
+        if (!backupCreated) {
+            backupFile.delete()
+            throw IOException("Failed to create safety backup before replacing session $sessionId")
+        }
+
+        if (!targetFile.delete()) {
+            backupFile.delete()
+            throw IOException("Unable to replace existing session $sessionId; original file preserved")
+        }
+
+        val replaced = performRename(tempFile, targetFile) && targetFile.exists()
+        if (replaced) {
+            backupFile.delete()
+            return
+        }
+
+        // Replacement failed: restore previous valid session from backup before failing.
+        val restored = (performRename(backupFile, targetFile) && targetFile.exists()) ||
+            (copyAndSync(backupFile, targetFile) && parseSessionFile(targetFile) != null)
+        if (restored) {
+            backupFile.delete()
+        }
+        throw IOException("Failed to replace queue session $sessionId; previous valid session restored=$restored")
+    }
+
+    private fun performRename(source: File, dest: File): Boolean {
+        renameStepOverrideForTest?.invoke(source, dest)?.let { return it }
+        return source.renameTo(dest)
+    }
+
+    private fun copyAndSync(source: File, dest: File): Boolean {
+        return runCatching {
+            val bytes = source.readBytes()
+            FileOutputStream(dest).use { fos ->
+                fos.write(bytes)
+                fos.flush()
+                runCatching { fos.fd.sync() }
+            }
+            dest.exists() && dest.length() == bytes.size.toLong()
+        }.getOrDefault(false)
+    }
+
     @RequiresApi(Build.VERSION_CODES.O)
     private object Api26FileMover {
-        fun moveAtomically(tempFile: File, targetFile: File): Boolean {
+        fun moveWithNio(tempFile: File, targetFile: File): Boolean {
             return runCatching {
                 Files.move(
                     tempFile.toPath(),
@@ -230,12 +353,7 @@ class VideoQueueSessionStore(
                         StandardCopyOption.REPLACE_EXISTING
                     )
                     true
-                }.getOrElse {
-                    tempFile.renameTo(targetFile) || run {
-                        if (targetFile.exists()) targetFile.delete()
-                        tempFile.renameTo(targetFile)
-                    }
-                }
+                }.getOrDefault(false)
             }
         }
     }

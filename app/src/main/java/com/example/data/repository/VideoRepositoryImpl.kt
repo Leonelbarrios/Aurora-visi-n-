@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.example.core.SafPermissionHelper
 import com.example.data.local.AuroraDao
@@ -14,6 +15,7 @@ import com.example.domain.repository.VideoRepository
 import com.example.library.VideoMediaScanner
 import com.example.performance.GamingModeController
 import com.example.preferences.AuroraPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -328,7 +330,9 @@ class VideoRepositoryImpl(
                 migrateLegacySessionsIfNeeded()
                 sessionStore.writeSession(
                     session = session,
-                    activeSessionIds = activeConsumerCounts.keys.toSet()
+                    activeSessionIdsProvider = {
+                        synchronized(queueSessionsLock) { activeConsumerCounts.keys.toSet() }
+                    }
                 )
             }
         }
@@ -364,7 +368,9 @@ class VideoRepositoryImpl(
             migrateLegacySessionsIfNeeded()
             sessionStore.writeSession(
                 session = session,
-                activeSessionIds = activeConsumerCounts.keys.toSet()
+                activeSessionIdsProvider = {
+                    synchronized(queueSessionsLock) { activeConsumerCounts.keys.toSet() }
+                }
             )
             synchronized(queueSessionsLock) {
                 queueSessions[sessionId] = session
@@ -401,27 +407,34 @@ class VideoRepositoryImpl(
         currentIndex: Int,
         activeVideoUri: String?,
         positionMs: Long
-    ) {
-        if (sessionId.isBlank()) return
-        queuePersistJobs[sessionId]?.join()
-        synchronized(queueSessionsLock) {
-            queueSessions[sessionId]?.let { existing ->
-                val clamped = currentIndex.coerceIn(0, existing.queueUris.lastIndex)
-                queueSessions[sessionId] = existing.copy(
-                    currentIndex = clamped,
-                    activeVideoUri = activeVideoUri?.takeIf { it.isNotBlank() } ?: existing.queueUris[clamped],
-                    positionMs = positionMs.coerceAtLeast(0L),
-                    updatedAtMs = System.currentTimeMillis()
-                )
-            }
+    ): Result<Unit> = withContext(ioDispatcher) {
+        if (sessionId.isBlank()) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Cannot update progress for blank queue sessionId")
+            )
         }
-        withContext(ioDispatcher) {
-            sessionStore.updateSessionProgress(
+        queuePersistJobs[sessionId]?.join()
+        try {
+            val persisted = sessionStore.updateSessionProgress(
                 sessionId = sessionId,
                 currentIndex = currentIndex,
                 activeVideoUri = activeVideoUri,
                 positionMs = positionMs
+            ) ?: return@withContext Result.failure(
+                IllegalStateException("Queue session $sessionId not found or unreadable on disk")
             )
+            synchronized(queueSessionsLock) {
+                queueSessions[sessionId] = persisted
+            }
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            Log.e(
+                "VideoRepositoryImpl",
+                "Failed to persist queue progress for session=$sessionId index=$currentIndex posMs=$positionMs uri=$activeVideoUri",
+                t
+            )
+            Result.failure(t)
         }
     }
 

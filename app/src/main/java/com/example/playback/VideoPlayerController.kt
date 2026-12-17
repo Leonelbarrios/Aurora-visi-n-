@@ -12,6 +12,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -19,6 +20,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
+import androidx.core.net.toUri
 import com.example.core.DeviceTierHelper
 import com.example.domain.model.ActiveVideoSummary
 import com.example.domain.model.GamingProfile
@@ -187,59 +191,88 @@ class VideoPlayerController(
                 setAudioAttributes(audioAttrs, true)
                 setHandleAudioBecomingNoisy(true)
                 setWakeMode(C.WAKE_MODE_LOCAL)
-                addListener(playerListener)
+                addAnalyticsListener(analyticsListener)
             }
         player = created
         return created
     }
 
-    private val playerListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            val active = player ?: return
-            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+    private fun resolvePlaybackTagFromEventTime(eventTime: AnalyticsListener.EventTime): PlaybackTag? {
+        val timeline = eventTime.timeline
+        val windowIndex = eventTime.windowIndex
+        if (!timeline.isEmpty && windowIndex in 0 until timeline.windowCount) {
+            val window = Timeline.Window()
+            val mediaItem = timeline.getWindow(windowIndex, window).mediaItem
+            val tag = mediaItem.localConfiguration?.tag as? PlaybackTag
+            if (tag != null) {
+                return tag
+            }
+            val mediaId = mediaItem.mediaId
+            if (mediaId.isNotBlank()) {
+                return PlaybackTag(generation = -1L, uri = mediaId)
+            }
+        }
+        return null
+    }
+
+    private val analyticsListener = object : AnalyticsListener {
+        override fun onIsPlayingChanged(
+            eventTime: AnalyticsListener.EventTime,
+            isPlaying: Boolean
+        ) {
+            val tag = resolvePlaybackTagFromEventTime(eventTime) ?: return
             handleIsPlayingChanged(
                 isPlaying = isPlaying,
-                expectedGeneration = tag?.generation ?: playbackGeneration,
-                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+                expectedGeneration = tag.generation,
+                expectedUri = tag.uri
             )
         }
 
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            val active = player ?: return
-            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+        override fun onPlaybackStateChanged(
+            eventTime: AnalyticsListener.EventTime,
+            playbackState: Int
+        ) {
+            val tag = resolvePlaybackTagFromEventTime(eventTime) ?: return
             handlePlaybackStateChanged(
                 playbackState = playbackState,
-                expectedGeneration = tag?.generation ?: playbackGeneration,
-                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+                expectedGeneration = tag.generation,
+                expectedUri = tag.uri
             )
         }
 
-        override fun onRenderedFirstFrame() {
-            val active = player ?: return
-            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+        override fun onRenderedFirstFrame(
+            eventTime: AnalyticsListener.EventTime,
+            output: Any,
+            renderTimeMs: Long
+        ) {
+            val tag = resolvePlaybackTagFromEventTime(eventTime) ?: return
             handleRenderedFirstFrame(
-                expectedGeneration = tag?.generation ?: playbackGeneration,
-                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+                expectedGeneration = tag.generation,
+                expectedUri = tag.uri
             )
         }
 
-        override fun onTracksChanged(tracks: Tracks) {
-            val active = player ?: return
-            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+        override fun onTracksChanged(
+            eventTime: AnalyticsListener.EventTime,
+            tracks: Tracks
+        ) {
+            val tag = resolvePlaybackTagFromEventTime(eventTime) ?: return
             handleTracksChanged(
                 tracks = tracks,
-                expectedGeneration = tag?.generation ?: playbackGeneration,
-                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+                expectedGeneration = tag.generation,
+                expectedUri = tag.uri
             )
         }
 
-        override fun onPlayerError(error: PlaybackException) {
-            val active = player ?: return
-            val tag = active.currentMediaItem?.localConfiguration?.tag as? PlaybackTag
+        override fun onPlayerError(
+            eventTime: AnalyticsListener.EventTime,
+            error: PlaybackException
+        ) {
+            val tag = resolvePlaybackTagFromEventTime(eventTime) ?: return
             handlePlayerError(
                 error = error,
-                expectedGeneration = tag?.generation ?: playbackGeneration,
-                expectedUri = tag?.uri ?: active.currentMediaItem?.mediaId
+                expectedGeneration = tag.generation,
+                expectedUri = tag.uri
             )
         }
     }
@@ -369,7 +402,7 @@ class VideoPlayerController(
             cur.errorMessage == null &&
             !targetUri.isNullOrBlank()
         ) {
-            startFirstFrameWatchdog(playbackGeneration, targetUri)
+            startFirstFrameWatchdog(expectedGeneration, targetUri)
         }
 
         if (ended) {
@@ -842,17 +875,24 @@ class VideoPlayerController(
         externalSubtitleConfig = subConfig
         externalSubtitleLabel = cleanName
 
-        val wasPlaying = active.isPlaying
         val wasEnded = active.playbackState == Player.STATE_ENDED || _state.value.isEnded
+        val hasActivePlayIntent = !wasEnded && (
+            active.isPlaying ||
+                (active.playWhenReady &&
+                    _state.value.errorMessage == null &&
+                    active.playbackState != Player.STATE_IDLE)
+            )
         val generation = ++playbackGeneration
         currentPreparedUri = currentVideo.contentUri
         sawTracksChangedForCurrentGen = false
         sawVideoTrackInCurrentGen = false
         sawSupportedVideoTrackInCurrentGen = false
         sawAudioTrackInCurrentGen = false
-        expectFirstFrameWatchdogForCurrentGen = wasPlaying
+        expectFirstFrameWatchdogForCurrentGen = hasActivePlayIntent
         cancelAllWatchdogs()
-        val currentPos = active.currentPosition.coerceAtLeast(0L)
+        val currentPos = active.currentPosition
+            .coerceAtLeast(_state.value.positionMs)
+            .coerceAtLeast(0L)
         active.trackSelectionParameters = active.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
@@ -861,18 +901,21 @@ class VideoPlayerController(
         _state.update {
             it.copy(
                 subtitlesEnabled = true,
-                isPlaying = wasPlaying,
-                isBuffering = wasPlaying,
-                isAwaitingFirstFrame = wasPlaying,
-                isFirstFrameRendered = if (wasPlaying) false else it.isFirstFrameRendered,
+                isPlaying = active.isPlaying && !wasEnded,
+                isBuffering = hasActivePlayIntent,
+                isAwaitingFirstFrame = hasActivePlayIntent,
+                isFirstFrameRendered = if (hasActivePlayIntent) false else it.isFirstFrameRendered,
                 isEnded = wasEnded,
+                diagnostics = (it.diagnostics ?: VideoTrackDiagnostics()).copy(
+                    externalSubtitleName = cleanName
+                ),
                 errorType = VideoErrorType.NONE,
                 errorMessage = null
             )
         }
         active.setMediaItem(buildMediaItem(currentVideo, subConfig, generation), currentPos)
         active.prepare()
-        if (wasPlaying) {
+        if (hasActivePlayIntent) {
             active.play()
             startPrepareWatchdog(generation, currentVideo.contentUri)
         } else {
@@ -912,9 +955,106 @@ class VideoPlayerController(
         }
     }
 
+    private fun createCurrentAnalyticsEventTimeForTest(): AnalyticsListener.EventTime {
+        val active = player
+        val curTimeline = active?.currentTimeline?.takeIf { !it.isEmpty }
+            ?: run {
+                val curVideo = _state.value.video ?: VideoItem(
+                    id = 0L,
+                    contentUri = currentPreparedUri ?: "",
+                    title = "",
+                    displayName = "",
+                    durationMs = 0L,
+                    sizeBytes = 0L
+                )
+                SinglePeriodTimeline(
+                    C.TIME_UNSET,
+                    true,
+                    false,
+                    false,
+                    null,
+                    buildMediaItem(curVideo, externalSubtitleConfig, playbackGeneration)
+                )
+            }
+        val wIdx = (active?.currentMediaItemIndex ?: 0).coerceIn(0, (curTimeline.windowCount - 1).coerceAtLeast(0))
+        val curPos = active?.currentPosition?.coerceAtLeast(0L) ?: _state.value.positionMs
+        return AnalyticsListener.EventTime(
+            0L,
+            curTimeline,
+            wIdx,
+            null,
+            curPos,
+            curTimeline,
+            wIdx,
+            null,
+            curPos,
+            0L
+        )
+    }
+
+    @VisibleForTesting
+    internal fun createEventTimeForVideoGenerationForTest(
+        video: VideoItem,
+        generation: Long
+    ): AnalyticsListener.EventTime {
+        val item = buildMediaItem(video, null, generation)
+        val eventTimeline = SinglePeriodTimeline(C.TIME_UNSET, true, false, false, null, item)
+        val activeTimeline = player?.currentTimeline ?: Timeline.EMPTY
+        val activeWindowIdx = player?.currentMediaItemIndex ?: 0
+        return AnalyticsListener.EventTime(
+            0L,
+            eventTimeline,
+            0,
+            null,
+            0L,
+            activeTimeline,
+            activeWindowIdx,
+            null,
+            0L,
+            0L
+        )
+    }
+
+    @VisibleForTesting
+    internal fun dispatchAnalyticsPlaybackStateForTest(
+        eventTime: AnalyticsListener.EventTime,
+        playbackState: Int
+    ) {
+        analyticsListener.onPlaybackStateChanged(eventTime, playbackState)
+    }
+
+    @VisibleForTesting
+    internal fun dispatchAnalyticsIsPlayingForTest(
+        eventTime: AnalyticsListener.EventTime,
+        isPlaying: Boolean
+    ) {
+        analyticsListener.onIsPlayingChanged(eventTime, isPlaying)
+    }
+
+    @VisibleForTesting
+    internal fun dispatchAnalyticsRenderedFirstFrameForTest(eventTime: AnalyticsListener.EventTime) {
+        analyticsListener.onRenderedFirstFrame(eventTime, Any(), 0L)
+    }
+
+    @VisibleForTesting
+    internal fun dispatchAnalyticsPlayerErrorForTest(
+        eventTime: AnalyticsListener.EventTime,
+        error: PlaybackException
+    ) {
+        analyticsListener.onPlayerError(eventTime, error)
+    }
+
+    @VisibleForTesting
+    internal fun dispatchAnalyticsTracksChangedForTest(
+        eventTime: AnalyticsListener.EventTime,
+        tracks: Tracks
+    ) {
+        analyticsListener.onTracksChanged(eventTime, tracks)
+    }
+
     @VisibleForTesting
     internal fun simulatePlayerErrorForTest(error: PlaybackException) {
-        playerListener.onPlayerError(error)
+        analyticsListener.onPlayerError(createCurrentAnalyticsEventTimeForTest(), error)
     }
 
     @VisibleForTesting
@@ -923,12 +1063,20 @@ class VideoPlayerController(
         generation: Long,
         uri: String?
     ) {
-        handlePlayerError(error, generation, uri)
+        val targetVideo = VideoItem(
+            id = 0L,
+            contentUri = uri.orEmpty(),
+            title = "",
+            displayName = "",
+            durationMs = 0L,
+            sizeBytes = 0L
+        )
+        analyticsListener.onPlayerError(createEventTimeForVideoGenerationForTest(targetVideo, generation), error)
     }
 
     @VisibleForTesting
     internal fun simulatePlaybackStateForTest(playbackState: Int) {
-        playerListener.onPlaybackStateChanged(playbackState)
+        analyticsListener.onPlaybackStateChanged(createCurrentAnalyticsEventTimeForTest(), playbackState)
     }
 
     @VisibleForTesting
@@ -937,17 +1085,33 @@ class VideoPlayerController(
         generation: Long,
         uri: String?
     ) {
-        handlePlaybackStateChanged(playbackState, generation, uri)
+        val targetVideo = VideoItem(
+            id = 0L,
+            contentUri = uri.orEmpty(),
+            title = "",
+            displayName = "",
+            durationMs = 0L,
+            sizeBytes = 0L
+        )
+        analyticsListener.onPlaybackStateChanged(createEventTimeForVideoGenerationForTest(targetVideo, generation), playbackState)
     }
 
     @VisibleForTesting
     internal fun simulateRenderedFirstFrameForTest() {
-        playerListener.onRenderedFirstFrame()
+        analyticsListener.onRenderedFirstFrame(createCurrentAnalyticsEventTimeForTest(), Any(), 0L)
     }
 
     @VisibleForTesting
     internal fun simulateRenderedFirstFrameForGenerationForTest(generation: Long, uri: String?) {
-        handleRenderedFirstFrame(generation, uri)
+        val targetVideo = VideoItem(
+            id = 0L,
+            contentUri = uri.orEmpty(),
+            title = "",
+            displayName = "",
+            durationMs = 0L,
+            sizeBytes = 0L
+        )
+        analyticsListener.onRenderedFirstFrame(createEventTimeForVideoGenerationForTest(targetVideo, generation), Any(), 0L)
     }
 
     @VisibleForTesting
@@ -967,6 +1131,9 @@ class VideoPlayerController(
 
     @VisibleForTesting
     internal fun currentExternalSubtitleLabelForTest(): String? = externalSubtitleLabel
+
+    @VisibleForTesting
+    internal fun hasExternalSubtitleConfigForTest(): Boolean = externalSubtitleConfig != null
 
     @VisibleForTesting
     internal fun isFirstFrameWatchdogActiveForTest(): Boolean = firstFrameWatchdogJob?.isActive == true
@@ -989,7 +1156,7 @@ class VideoPlayerController(
         persistProgressSnapshot(forceCompleted = false)
         player?.let { active ->
             runCatching {
-                active.removeListener(playerListener)
+                active.removeAnalyticsListener(analyticsListener)
                 active.stop()
                 active.clearVideoSurface()
                 active.release()
@@ -1215,7 +1382,7 @@ class VideoPlayerController(
     ): MediaItem {
         val builder = MediaItem.Builder()
             .setMediaId(video.contentUri)
-            .setUri(Uri.parse(video.contentUri))
+            .setUri(video.contentUri.toUri())
             .setTag(PlaybackTag(generation, video.contentUri))
             .setMediaMetadata(
                 MediaMetadata.Builder()

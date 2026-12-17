@@ -420,16 +420,20 @@ class AuroraPreferences(private val context: Context) {
     }
 
     suspend fun addSafFolder(uriString: String) {
-        editPrefs {
-            val current = it[Keys.SAF_FOLDERS] ?: emptySet()
-            it[Keys.SAF_FOLDERS] = current + uriString
+        editPrefs { prefs ->
+            val current = prefs[Keys.SAF_FOLDERS] ?: emptySet()
+            if (current.none { com.example.core.SafPermissionHelper.isSameSafTree(it, uriString) }) {
+                prefs[Keys.SAF_FOLDERS] = current + uriString
+            }
         }
     }
 
     suspend fun removeSafFolder(uriString: String) {
-        editPrefs {
-            val current = it[Keys.SAF_FOLDERS] ?: emptySet()
-            it[Keys.SAF_FOLDERS] = current - uriString
+        editPrefs { prefs ->
+            val current = prefs[Keys.SAF_FOLDERS] ?: emptySet()
+            prefs[Keys.SAF_FOLDERS] = current
+                .filterNot { com.example.core.SafPermissionHelper.isSameSafTree(it, uriString) }
+                .toSet()
         }
     }
 
@@ -471,16 +475,20 @@ class AuroraPreferences(private val context: Context) {
     }
 
     suspend fun addVideoSafFolder(uriString: String) {
-        editPrefs {
-            val current = it[Keys.VIDEO_SAF_FOLDERS] ?: emptySet()
-            it[Keys.VIDEO_SAF_FOLDERS] = current + uriString
+        editPrefs { prefs ->
+            val current = prefs[Keys.VIDEO_SAF_FOLDERS] ?: emptySet()
+            if (current.none { com.example.core.SafPermissionHelper.isSameSafTree(it, uriString) }) {
+                prefs[Keys.VIDEO_SAF_FOLDERS] = current + uriString
+            }
         }
     }
 
     suspend fun removeVideoSafFolder(uriString: String) {
-        editPrefs {
-            val current = it[Keys.VIDEO_SAF_FOLDERS] ?: emptySet()
-            it[Keys.VIDEO_SAF_FOLDERS] = current - uriString
+        editPrefs { prefs ->
+            val current = prefs[Keys.VIDEO_SAF_FOLDERS] ?: emptySet()
+            prefs[Keys.VIDEO_SAF_FOLDERS] = current
+                .filterNot { com.example.core.SafPermissionHelper.isSameSafTree(it, uriString) }
+                .toSet()
         }
     }
 
