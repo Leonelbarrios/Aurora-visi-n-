@@ -89,9 +89,57 @@
                 android:text="@string/app_tagline"
                 android:textColor="?attr/auroraColorTextSecondary"
                 android:textSize="12.5sp" />
+
+            <ProgressBar
+                android:id="@+id/home_scanning_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="6dp"
+                android:indeterminate="true"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Dual Experience Access Cards: Música & Vídeos -->
+        <!-- Revoked SAF Folders Warning Banner (Level 1) -->
+        <LinearLayout
+            android:id="@+id/home_saf_revoked_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_surface_group"
+            android:clickable="true"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/aurora_touch_target_min"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_folder"
+                app:tint="?attr/auroraColorStateWarning" />
+
+            <TextView
+                android:id="@+id/home_saf_revoked_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:maxLines="2"
+                android:textColor="?attr/auroraColorTextPrimary"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <!-- Dual Experience Access Tiles: Música & Vídeos (Level 1 Tonal Surface) -->
         <LinearLayout
             android:id="@+id/home_experience_row"
             android:layout_width="match_parent"
@@ -100,13 +148,16 @@
             android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
-            <com.example.ui.glass.GlassCard
+            <LinearLayout
                 android:id="@+id/btn_home_open_music"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:background="@drawable/bg_surface_group"
                 android:clickable="true"
+                android:elevation="@dimen/aurora_elevation_flat"
                 android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
                 android:gravity="center_vertical"
                 android:minHeight="66dp"
                 android:orientation="horizontal"
@@ -134,7 +185,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="Música"
+                        android:text="@string/nav_music"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
 
@@ -149,16 +200,19 @@
                         android:textColor="?attr/auroraColorTextSecondary"
                         android:textSize="11sp" />
                 </LinearLayout>
-            </com.example.ui.glass.GlassCard>
+            </LinearLayout>
 
-            <com.example.ui.glass.GlassCard
+            <LinearLayout
                 android:id="@+id/btn_home_open_videos"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
+                android:background="@drawable/bg_surface_group"
                 android:clickable="true"
+                android:elevation="@dimen/aurora_elevation_flat"
                 android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
                 android:gravity="center_vertical"
                 android:minHeight="66dp"
                 android:orientation="horizontal"
@@ -186,7 +240,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="Vídeos"
+                        android:text="@string/nav_videos"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
 
@@ -201,7 +255,7 @@
                         android:textColor="?attr/auroraColorTextSecondary"
                         android:textSize="11sp" />
                 </LinearLayout>
-            </com.example.ui.glass.GlassCard>
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Empty / Permission Onboarding State -->
@@ -292,9 +346,9 @@
                         android:letterSpacing="0.06"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="CONTINUAR ESCUCHANDO"
+                        android:text="@string/home_continue_listening"
                         android:textColor="?attr/auroraColorAccent"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -318,6 +372,28 @@
                         android:textColor="?attr/auroraColorTextSecondary"
                         android:textSize="12.5sp" />
 
+                    <TextView
+                        android:id="@+id/home_continue_meta"
+                        style="@style/TextAppearance.Aurora.Timecode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="?attr/auroraColorTextSecondary"
+                        android:textSize="11.5sp"
+                        android:visibility="gone" />
+
+                    <ProgressBar
+                        android:id="@+id/home_continue_progress"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="3dp"
+                        android:layout_marginTop="6dp"
+                        android:max="1000"
+                        android:progressTint="?attr/auroraColorAccent"
+                        android:visibility="gone" />
+
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -330,7 +406,7 @@
                             android:layout_width="48dp"
                             android:layout_height="48dp"
                             android:background="@drawable/bg_circle_primary"
-                            android:contentDescription="Reproducir o pausar pista"
+                            android:contentDescription="@string/np_cd_play"
                             android:src="@drawable/ic_play"
                             app:tint="@color/aurora_soft_white" />
 
@@ -390,7 +466,7 @@
                         android:paddingVertical="3dp"
                         android:text="CONTINUAR VIENDO"
                         android:textColor="@color/aurora_mint_active"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -624,6 +700,70 @@
             </com.example.ui.glass.GlassCard>
         </LinearLayout>
 
+        <!-- E2. Complete 6-destination Quick Access Strip -->
+        <HorizontalScrollView
+            android:id="@+id/home_quick_chips_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_home_songs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:glassIcon="@drawable/ic_music_note"
+                    app:glassText="@string/home_quick_songs" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_home_albums"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_album"
+                    app:glassText="@string/home_quick_albums" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_home_artists"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_person"
+                    app:glassText="@string/home_quick_artists" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_home_folders"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_folder"
+                    app:glassText="@string/home_quick_folders" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_home_playlists"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_playlists"
+                    app:glassText="@string/home_quick_playlists" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_home_videos"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_video"
+                    app:glassText="@string/home_quick_videos" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
         <!-- F. Vídeos recientes / Destacados -->
         <com.example.ui.glass.AuroraSectionHeader
             android:id="@+id/section_recent_videos_header"
@@ -657,6 +797,27 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_recently_played"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:clipToPadding="false"
+            android:nestedScrollingEnabled="false"
+            android:paddingHorizontal="16dp"
+            android:visibility="gone" />
+
+        <!-- G2. Favoritas (resumen real local) -->
+        <com.example.ui.glass.AuroraSectionHeader
+            android:id="@+id/section_favorites_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="16dp"
+            android:visibility="gone"
+            app:glassActionText="@string/home_see_all"
+            app:glassText="@string/home_section_favorites" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_home_favorites"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -744,21 +905,23 @@
             android:nestedScrollingEnabled="false"
             android:visibility="gone" />
 
-        <!-- K. Personalization Studio Entry (placed calmly after media discovery) -->
-        <com.example.ui.glass.GlassCard
+        <!-- K. Personalization Studio Entry (Level 1 Tonal Surface) -->
+        <LinearLayout
             android:id="@+id/btn_home_personalize"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="16dp"
             android:layout_marginTop="16dp"
+            android:background="@drawable/bg_surface_group"
             android:clickable="true"
+            android:elevation="@dimen/aurora_elevation_flat"
             android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
             android:gravity="center_vertical"
             android:minHeight="52dp"
             android:orientation="horizontal"
             android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp"
-            app:glassCompact="true">
+            android:paddingVertical="10dp">
 
             <ImageView
                 android:layout_width="32dp"
@@ -805,6 +968,6 @@
                 android:rotation="180"
                 android:src="@drawable/ic_back"
                 app:tint="?attr/auroraColorTextSecondary" />
-        </com.example.ui.glass.GlassCard>
+        </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

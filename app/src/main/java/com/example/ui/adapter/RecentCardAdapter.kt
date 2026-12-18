@@ -56,7 +56,7 @@ class RecentCardAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(track: Track, bindArtwork: Boolean) {
-            binding.root.glassTier = glassTier
+            (binding.root as? com.example.ui.glass.GlassCard)?.glassTier = glassTier
             binding.cardTitle.text = track.title
             binding.cardSubtitle.text = track.artist
             if (bindArtwork) {

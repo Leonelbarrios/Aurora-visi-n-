@@ -166,6 +166,15 @@
             android:src="@drawable/ic_search" />
 
         <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_library_view_toggle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/library_view_list_cd"
+            android:src="@drawable/ic_list_view"
+            android:visibility="gone" />
+
+        <com.example.ui.glass.GlassIconButton
             android:id="@+id/btn_library_sort"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -218,6 +227,18 @@
             android:textAppearance="@style/TextAppearance.Aurora.Body"
             android:textColorHint="?attr/auroraColorTextSecondary"
             android:textSize="13sp" />
+
+        <ImageButton
+            android:id="@+id/btn_library_search_clear"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/library_search_clear_cd"
+            android:padding="14dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close"
+            android:visibility="gone"
+            app:tint="?attr/auroraColorTextSecondary" />
     </LinearLayout>
 
     <!-- Multi-Select Batch Action Bar (Level 1) -->
@@ -330,6 +351,35 @@
             app:glassText="Explorar"
             app:glassVariant="primary" />
     </com.example.ui.glass.GlassCard>
+
+    <!-- Artist Drill-Down Associated Albums Preview -->
+    <LinearLayout
+        android:id="@+id/library_artist_albums_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:paddingHorizontal="16dp"
+            android:text="@string/library_artist_albums_label"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_library_artist_albums"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:clipToPadding="false"
+            android:nestedScrollingEnabled="false"
+            android:paddingHorizontal="16dp" />
+    </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_library"

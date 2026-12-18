@@ -60,7 +60,9 @@ import kotlinx.coroutines.launch
 
 enum class LibrarySortOrder(val label: String) {
     RECENT("Recientes"),
+    RECENT_PLAYED("Últimas reproducidas"),
     TITLE_ASC("Título A–Z"),
+    TITLE_DESC("Título Z–A"),
     ARTIST_ASC("Artista A–Z"),
     ALBUM_ASC("Álbum A–Z"),
     DURATION_DESC("Mayor duración")
@@ -77,9 +79,26 @@ data class SearchResults(
     val videos: List<VideoItem> = emptyList(),
     val artists: List<ArtistGroup> = emptyList(),
     val albums: List<AlbumGroup> = emptyList(),
+    val folders: List<FolderGroup> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
-    val videoCollections: List<VideoCollection> = emptyList()
-)
+    val videoCollections: List<VideoCollection> = emptyList(),
+    val totalTracks: Int = tracks.size,
+    val totalVideos: Int = videos.size,
+    val totalArtists: Int = artists.size,
+    val totalAlbums: Int = albums.size,
+    val totalFolders: Int = folders.size,
+    val totalPlaylists: Int = playlists.size,
+    val totalVideoCollections: Int = videoCollections.size
+) {
+    val isEmpty: Boolean
+        get() = tracks.isEmpty() &&
+            videos.isEmpty() &&
+            artists.isEmpty() &&
+            albums.isEmpty() &&
+            folders.isEmpty() &&
+            playlists.isEmpty() &&
+            videoCollections.isEmpty()
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -203,56 +222,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val artists: StateFlow<List<ArtistGroup>> = allTracks
-        .map { tracks ->
-            tracks.groupBy { it.artist }
-                .entries
-                .sortedBy { it.key.lowercase() }
-                .map { (name, list) ->
-                    ArtistGroup(
-                        name = name,
-                        albumCount = list.map { it.album }.distinct().size,
-                        tracks = list
-                    )
-                }
-        }
+        .map { tracks -> com.example.core.LocalSearchEngine.groupArtists(tracks) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val albums: StateFlow<List<AlbumGroup>> = allTracks
-        .map { tracks ->
-            tracks.groupBy { it.albumId to it.album }
-                .entries
-                .sortedBy { it.key.second.lowercase() }
-                .map { (key, list) ->
-                    val first = list.first()
-                    AlbumGroup(
-                        id = key.first,
-                        name = key.second,
-                        artist = first.artist,
-                        artworkUri = list.firstNotNullOfOrNull { it.artworkUri },
-                        tracks = list
-                    )
-                }
-        }
+        .map { tracks -> com.example.core.LocalSearchEngine.groupAlbums(tracks) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val folders: StateFlow<List<FolderGroup>> = allTracks
-        .map { tracks ->
-            tracks.groupBy { it.folderPath }
-                .entries
-                .sortedBy { it.value.firstOrNull()?.folderName?.lowercase() ?: "" }
-                .map { (path, list) ->
-                    val first = list.first()
-                    FolderGroup(
-                        name = first.folderName,
-                        path = path,
-                        isSafTree = first.isSafSource,
-                        treeUri = if (first.isSafSource) path else null,
-                        tracks = list
-                    )
-                }
-        }
+        .map { tracks -> com.example.core.LocalSearchEngine.groupFolders(tracks) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -260,28 +240,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .map { tracks ->
             tracks.groupBy { it.genre }
                 .entries
-                .sortedBy { it.key.lowercase() }
+                .sortedBy { com.example.core.LocalSearchEngine.normalize(it.key) }
                 .map { (name, list) -> GenreGroup(name = name, tracks = list) }
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _librarySortOrder = MutableStateFlow(LibrarySortOrder.RECENT)
+    private val _librarySortOrder = MutableStateFlow(
+        runCatching { LibrarySortOrder.valueOf(initialPrefsSnapshot.librarySortOrder) }
+            .getOrDefault(LibrarySortOrder.RECENT)
+    )
     val librarySortOrder: StateFlow<LibrarySortOrder> = _librarySortOrder.asStateFlow()
 
     private val _librarySourceFilter = MutableStateFlow(LibrarySourceFilter.ALL)
     val librarySourceFilter: StateFlow<LibrarySourceFilter> = _librarySourceFilter.asStateFlow()
+
+    private val _libraryAlbumsGrid = MutableStateFlow(initialPrefsSnapshot.libraryAlbumsGrid)
+    val libraryAlbumsGrid: StateFlow<Boolean> = _libraryAlbumsGrid.asStateFlow()
+
+    private val _libraryArtistsGrid = MutableStateFlow(initialPrefsSnapshot.libraryArtistsGrid)
+    val libraryArtistsGrid: StateFlow<Boolean> = _libraryArtistsGrid.asStateFlow()
 
     private val _libraryQuery = MutableStateFlow("")
     val libraryQuery: StateFlow<String> = _libraryQuery.asStateFlow()
 
     val filteredLibraryTracks: StateFlow<List<Track>> = combine(
         allTracks,
+        recentlyPlayed,
         _librarySortOrder,
         _librarySourceFilter,
         _libraryQuery
-    ) { tracks, sortOrder, sourceFilter, query ->
-        applyLibraryTransform(tracks, sortOrder, sourceFilter, query)
+    ) { tracks, recent, sortOrder, sourceFilter, query ->
+        applyLibraryTransform(tracks, sortOrder, sourceFilter, query, recent)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -310,11 +300,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    private val _searchHistory = MutableStateFlow(initialPrefsSnapshot.searchHistory)
+    val searchHistory: StateFlow<List<String>> = _searchHistory.asStateFlow()
+
     val searchResults: StateFlow<SearchResults> = combine(
         _searchQuery,
         allTracks,
         artists,
         albums,
+        folders,
         playlists,
         allVideos,
         videoCollections
@@ -327,35 +321,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val albumList = values[3] as List<AlbumGroup>
         @Suppress("UNCHECKED_CAST")
-        val playlistList = values[4] as List<Playlist>
+        val folderList = values[4] as List<FolderGroup>
         @Suppress("UNCHECKED_CAST")
-        val videoList = values[5] as List<VideoItem>
+        val playlistList = values[5] as List<Playlist>
         @Suppress("UNCHECKED_CAST")
-        val vColList = values[6] as List<VideoCollection>
+        val videoList = values[6] as List<VideoItem>
+        @Suppress("UNCHECKED_CAST")
+        val vColList = values[7] as List<VideoCollection>
 
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) {
-            SearchResults()
-        } else {
-            SearchResults(
-                tracks = tracks.filter {
-                    it.title.lowercase().contains(q) ||
-                        it.artist.lowercase().contains(q) ||
-                        it.album.lowercase().contains(q)
-                },
-                videos = videoList.filter {
-                    it.title.lowercase().contains(q) ||
-                        it.displayName.lowercase().contains(q) ||
-                        it.folderName.lowercase().contains(q)
-                },
-                artists = artistList.filter { it.name.lowercase().contains(q) },
-                albums = albumList.filter {
-                    it.name.lowercase().contains(q) || it.artist.lowercase().contains(q)
-                },
-                playlists = playlistList.filter { it.name.lowercase().contains(q) },
-                videoCollections = vColList.filter { it.name.lowercase().contains(q) }
-            )
-        }
+        com.example.core.LocalSearchEngine.search(
+            query = query,
+            tracks = tracks,
+            videos = videoList,
+            artists = artistList,
+            albums = albumList,
+            folders = folderList,
+            playlists = playlistList,
+            videoCollections = vColList
+        )
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SearchResults())
 
@@ -376,29 +359,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tracks: List<Track>,
         sortOrder: LibrarySortOrder = _librarySortOrder.value,
         sourceFilter: LibrarySourceFilter = _librarySourceFilter.value,
-        query: String = _libraryQuery.value
+        query: String = _libraryQuery.value,
+        recentOrder: List<Track> = recentlyPlayed.value
     ): List<Track> {
         val bySource = when (sourceFilter) {
             LibrarySourceFilter.ALL -> tracks
             LibrarySourceFilter.MEDIASTORE -> tracks.filterNot { it.isSafSource }
             LibrarySourceFilter.SAF -> tracks.filter { it.isSafSource }
         }
-        val q = query.trim().lowercase()
+        val q = com.example.core.LocalSearchEngine.normalize(query)
         val byQuery = if (q.isEmpty()) {
             bySource
         } else {
             bySource.filter {
-                it.title.lowercase().contains(q) ||
-                    it.artist.lowercase().contains(q) ||
-                    it.album.lowercase().contains(q) ||
-                    it.folderName.lowercase().contains(q)
+                com.example.core.LocalSearchEngine.matches(it.title, q) ||
+                    com.example.core.LocalSearchEngine.matches(it.artist, q) ||
+                    com.example.core.LocalSearchEngine.matches(it.album, q) ||
+                    com.example.core.LocalSearchEngine.matches(it.folderName, q)
             }
         }
         return when (sortOrder) {
             LibrarySortOrder.RECENT -> byQuery.sortedByDescending { it.dateAddedSec }
-            LibrarySortOrder.TITLE_ASC -> byQuery.sortedBy { it.title.lowercase() }
-            LibrarySortOrder.ARTIST_ASC -> byQuery.sortedBy { it.artist.lowercase() }
-            LibrarySortOrder.ALBUM_ASC -> byQuery.sortedBy { it.album.lowercase() }
+            LibrarySortOrder.RECENT_PLAYED -> {
+                if (recentOrder.isEmpty()) {
+                    byQuery.sortedByDescending { it.dateAddedSec }
+                } else {
+                    val rankByUri = HashMap<String, Int>(recentOrder.size)
+                    recentOrder.forEachIndexed { idx, track ->
+                        rankByUri.putIfAbsent(track.contentUri, idx)
+                    }
+                    byQuery.sortedWith(
+                        compareBy<Track>(
+                            { rankByUri[it.contentUri] ?: Int.MAX_VALUE },
+                            { -it.dateAddedSec }
+                        )
+                    )
+                }
+            }
+            LibrarySortOrder.TITLE_ASC -> byQuery.sortedBy {
+                com.example.core.LocalSearchEngine.normalize(it.title)
+            }
+            LibrarySortOrder.TITLE_DESC -> byQuery.sortedByDescending {
+                com.example.core.LocalSearchEngine.normalize(it.title)
+            }
+            LibrarySortOrder.ARTIST_ASC -> byQuery.sortedWith(
+                compareBy(
+                    { com.example.core.LocalSearchEngine.normalize(it.artist) },
+                    { com.example.core.LocalSearchEngine.normalize(it.title) }
+                )
+            )
+            LibrarySortOrder.ALBUM_ASC -> byQuery.sortedWith(
+                compareBy(
+                    { com.example.core.LocalSearchEngine.normalize(it.album) },
+                    { it.albumId },
+                    { com.example.core.LocalSearchEngine.normalize(it.title) }
+                )
+            )
             LibrarySortOrder.DURATION_DESC -> byQuery.sortedByDescending { it.durationMs }
         }
     }
@@ -651,8 +667,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _searchQuery.value = query
     }
 
+    fun addSearchHistory(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        _searchHistory.value = com.example.core.LocalSearchEngine.mergeSearchHistory(
+            _searchHistory.value,
+            trimmed
+        )
+        viewModelScope.launch {
+            preferences.addSearchHistory(trimmed)
+        }
+    }
+
+    fun removeSearchHistoryItem(query: String) {
+        _searchHistory.value = com.example.core.LocalSearchEngine.removeFromSearchHistory(
+            _searchHistory.value,
+            query
+        )
+        viewModelScope.launch {
+            preferences.removeSearchHistoryItem(query)
+        }
+    }
+
+    fun clearSearchHistory() {
+        _searchHistory.value = emptyList()
+        viewModelScope.launch {
+            preferences.clearSearchHistory()
+        }
+    }
+
     fun setLibrarySortOrder(order: LibrarySortOrder) {
         _librarySortOrder.value = order
+        viewModelScope.launch {
+            preferences.setLibrarySortOrder(order.name)
+        }
+    }
+
+    fun toggleLibraryAlbumsViewMode() {
+        val next = !_libraryAlbumsGrid.value
+        _libraryAlbumsGrid.value = next
+        viewModelScope.launch {
+            preferences.setLibraryAlbumsGrid(next)
+        }
+    }
+
+    fun toggleLibraryArtistsViewMode() {
+        val next = !_libraryArtistsGrid.value
+        _libraryArtistsGrid.value = next
+        viewModelScope.launch {
+            preferences.setLibraryArtistsGrid(next)
+        }
     }
 
     fun setLibrarySourceFilter(filter: LibrarySourceFilter) {

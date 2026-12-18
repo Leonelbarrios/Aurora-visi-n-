@@ -61,12 +61,15 @@ class HomeVideoCardAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(video: VideoItem, bindThumb: Boolean) {
-            binding.root.glassTier = glassTier
+            (binding.root as? com.example.ui.glass.GlassCard)?.glassTier = glassTier
+            val ctx = binding.root.context
             binding.homeVideoTitle.text = video.title
             binding.homeVideoSubtitle.text = if (video.hasMeaningfulResume) {
-                "En ${FormatUtils.formatDuration(video.lastPositionMs)}"
+                ctx.getString(com.example.R.string.home_video_resume_at, FormatUtils.formatDuration(video.lastPositionMs))
             } else {
-                video.folderName.ifBlank { video.resolutionLabel.ifBlank { "Vídeo local" } }
+                video.folderName.ifBlank {
+                    video.resolutionLabel.ifBlank { ctx.getString(com.example.R.string.home_video_local_label) }
+                }
             }
 
             if (video.durationMs > 0L) {

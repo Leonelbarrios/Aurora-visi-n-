@@ -13,7 +13,7 @@ interface AuroraHostNavigator {
     fun openLibraryFavorites()
     fun openLibraryAlbums()
     fun openLibraryArtists()
-    fun openLibraryAlbumGroup(albumName: String)
+    fun openLibraryAlbumGroup(albumName: String, albumId: Long? = null)
     fun openLibraryArtistGroup(artistName: String)
     fun openPlaylistsScreen()
     fun openCollectionsVideosTab()

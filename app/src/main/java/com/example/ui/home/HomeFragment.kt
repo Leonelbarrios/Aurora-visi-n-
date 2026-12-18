@@ -41,6 +41,7 @@ class HomeFragment : Fragment() {
     private val viewModel: MainViewModel by activityViewModels()
 
     private lateinit var recentAdapter: RecentCardAdapter
+    private lateinit var favoritesAdapter: RecentCardAdapter
     private lateinit var recentVideosAdapter: HomeVideoCardAdapter
     private lateinit var albumsAdapter: HomeGroupCardAdapter
     private lateinit var artistsAdapter: HomeGroupCardAdapter
@@ -49,6 +50,7 @@ class HomeFragment : Fragment() {
 
     private var currentContinueTrack: Track? = null
     private var currentContinueVideo: VideoItem? = null
+    private var currentAlbumGroupsById = emptyMap<String, com.example.domain.model.AlbumGroup>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -68,13 +70,25 @@ class HomeFragment : Fragment() {
         recentAdapter = RecentCardAdapter(
             artworkCache = viewModel.artworkCache,
             onTrackClick = { _, index ->
-                val list = viewModel.recentlyPlayed.value
+                val list = viewModel.recentlyPlayed.value.take(8)
                 if (list.isNotEmpty()) viewModel.playTracks(list, index)
             }
         )
         binding.rvRecentlyPlayed.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = recentAdapter
+        }
+
+        favoritesAdapter = RecentCardAdapter(
+            artworkCache = viewModel.artworkCache,
+            onTrackClick = { _, index ->
+                val list = viewModel.favoriteTracks.value.take(6)
+                if (list.isNotEmpty()) viewModel.playTracks(list, index)
+            }
+        )
+        binding.rvHomeFavorites.apply {
+            layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+            adapter = favoritesAdapter
         }
 
         recentVideosAdapter = HomeVideoCardAdapter(
@@ -92,7 +106,12 @@ class HomeFragment : Fragment() {
         albumsAdapter = HomeGroupCardAdapter(
             artworkCache = viewModel.artworkCache,
             onGroupClick = { item ->
-                if (item.tracks.isNotEmpty()) viewModel.playTracks(item.tracks, 0)
+                val album = currentAlbumGroupsById[item.id]
+                if (album != null && navigator != null) {
+                    navigator.openLibraryAlbumGroup(album.name, album.id)
+                } else if (item.tracks.isNotEmpty()) {
+                    viewModel.playTracks(item.tracks, 0)
+                }
             }
         )
         binding.rvHomeAlbums.apply {
@@ -103,7 +122,11 @@ class HomeFragment : Fragment() {
         artistsAdapter = HomeGroupCardAdapter(
             artworkCache = viewModel.artworkCache,
             onGroupClick = { item ->
-                if (item.tracks.isNotEmpty()) viewModel.playTracks(item.tracks, 0)
+                if (navigator != null) {
+                    navigator.openLibraryArtistGroup(item.title)
+                } else if (item.tracks.isNotEmpty()) {
+                    viewModel.playTracks(item.tracks, 0)
+                }
             }
         )
         binding.rvHomeArtists.apply {
@@ -187,12 +210,11 @@ class HomeFragment : Fragment() {
         binding.homeContinueCard.setOnClickListener {
             val pb = viewModel.playbackState.value
             val track = currentContinueTrack
-            if (track != null && pb.currentTrack?.contentUri != track.contentUri) {
-                viewModel.playTracks(listOf(track), 0)
-            } else if (pb.currentTrack != null) {
+            if (pb.currentTrack != null && (track == null || pb.currentTrack.contentUri == track.contentUri)) {
                 navigator?.openNowPlayingScreen()
             } else if (track != null) {
                 viewModel.playTracks(listOf(track), 0)
+                navigator?.openNowPlayingScreen()
             }
         }
         binding.btnContinuePlay.setOnClickListener {
@@ -225,7 +247,7 @@ class HomeFragment : Fragment() {
                         }
                     )
                 },
-                onGoToAlbum = { navigator?.openLibraryAlbumGroup(track.album) },
+                onGoToAlbum = { navigator?.openLibraryAlbumGroup(track.album, track.albumId) },
                 onGoToArtist = { navigator?.openLibraryArtistGroup(track.artist) },
                 onShowInfo = {
                     ArtworkBinder.showTrackInfoDialog(requireContext(), track) {
@@ -290,7 +312,7 @@ class HomeFragment : Fragment() {
             )
         }
 
-        // E. Quick Access Row
+        // E. Quick Access Row & 6-Destination Strip
         binding.btnHomeFavorites.setOnClickListener {
             if (viewModel.allTracks.value.isEmpty() && viewModel.allVideos.value.isNotEmpty()) {
                 navigator?.openVideosScreen()
@@ -306,12 +328,26 @@ class HomeFragment : Fragment() {
             }
         }
 
+        binding.chipHomeSongs.setOnClickListener { navigator?.openLibraryScreen() }
+        binding.chipHomeAlbums.setOnClickListener { navigator?.openLibraryAlbums() }
+        binding.chipHomeArtists.setOnClickListener { navigator?.openLibraryArtists() }
+        binding.chipHomeFolders.setOnClickListener { navigator?.openLibraryFolders() }
+        binding.chipHomePlaylists.setOnClickListener { navigator?.openPlaylistsScreen() }
+        binding.chipHomeVideos.setOnClickListener { navigator?.openVideosScreen() }
+
+        binding.homeSafRevokedBanner.setOnClickListener {
+            val first = viewModel.revokedVideoSafFolders.value.firstOrNull()
+            navigator?.launchVideoSafFolderPicker(first?.treeUri)
+        }
+
         // Section "Ver todo" actions
-        binding.sectionRecentVideosHeader.setAction("Ver todo") { navigator?.openVideosScreen() }
-        binding.sectionAlbumsHeader.setAction("Ver todo") { navigator?.openLibraryAlbums() }
-        binding.sectionArtistsHeader.setAction("Ver todo") { navigator?.openLibraryArtists() }
-        binding.sectionPlaylistsHeader.setAction("Ver todo") { navigator?.openPlaylistsScreen() }
-        binding.sectionVideoCollectionsHeader.setAction("Ver todo") { navigator?.openCollectionsVideosTab() }
+        val seeAll = getString(R.string.home_see_all)
+        binding.sectionRecentVideosHeader.setAction(seeAll) { navigator?.openVideosScreen() }
+        binding.sectionFavoritesHeader.setAction(seeAll) { navigator?.openLibraryFavorites() }
+        binding.sectionAlbumsHeader.setAction(seeAll) { navigator?.openLibraryAlbums() }
+        binding.sectionArtistsHeader.setAction(seeAll) { navigator?.openLibraryArtists() }
+        binding.sectionPlaylistsHeader.setAction(seeAll) { navigator?.openPlaylistsScreen() }
+        binding.sectionVideoCollectionsHeader.setAction(seeAll) { navigator?.openCollectionsVideosTab() }
 
         observeState()
     }
@@ -325,18 +361,23 @@ class HomeFragment : Fragment() {
                         binding.btnHomeControlCenter.glassTier = tier
                         binding.btnHomeSettings.glassTier = tier
 
-                        binding.btnHomeOpenMusic.glassTier = tier
-                        binding.btnHomeOpenVideos.glassTier = tier
                         binding.btnHomeSearchQuick.glassTier = tier
-                        binding.btnHomePersonalize.glassTier = tier
                         binding.homePermissionCard.glassTier = tier
                         binding.homeContinueCard.glassTier = tier
                         binding.homeContinueVideoCard.glassTier = tier
                         binding.btnHomeFavorites.glassTier = tier
                         binding.btnHomeFolders.glassTier = tier
+                        binding.chipHomeSongs.glassTier = tier
+                        binding.chipHomeAlbums.glassTier = tier
+                        binding.chipHomeArtists.glassTier = tier
+                        binding.chipHomeFolders.glassTier = tier
+                        binding.chipHomePlaylists.glassTier = tier
+                        binding.chipHomeVideos.glassTier = tier
 
                         recentAdapter.allowArtwork = spec.artworkAllowed
                         recentAdapter.glassTier = tier
+                        favoritesAdapter.allowArtwork = spec.artworkAllowed
+                        favoritesAdapter.glassTier = tier
                         recentVideosAdapter.allowArtwork = spec.artworkAllowed
                         recentVideosAdapter.glassTier = tier
                         albumsAdapter.allowArtwork = spec.artworkAllowed
@@ -357,15 +398,45 @@ class HomeFragment : Fragment() {
                     viewModel.prefs.collect { prefs ->
                         binding.homePersonalizeSubtitle.text =
                             "${prefs.accentStyle.label} · ${prefs.backdropStyle.label} · ${prefs.artworkStyle.label}"
-                        binding.btnHomeOpenMusic.refreshPersonalization()
-                        binding.btnHomeOpenVideos.refreshPersonalization()
                         binding.btnHomeSearchQuick.refreshPersonalization()
-                        binding.btnHomePersonalize.refreshPersonalization()
                         binding.homePermissionCard.refreshPersonalization()
                         binding.homeContinueCard.refreshPersonalization()
                         binding.homeContinueVideoCard.refreshPersonalization()
                         binding.btnHomeFavorites.refreshPersonalization()
                         binding.btnHomeFolders.refreshPersonalization()
+                        binding.chipHomeSongs.refreshPersonalization()
+                        binding.chipHomeAlbums.refreshPersonalization()
+                        binding.chipHomeArtists.refreshPersonalization()
+                        binding.chipHomeFolders.refreshPersonalization()
+                        binding.chipHomePlaylists.refreshPersonalization()
+                        binding.chipHomeVideos.refreshPersonalization()
+                        updateContinueCard()
+                    }
+                }
+
+                launch {
+                    viewModel.isScanning.collect { scanning ->
+                        binding.homeScanningBar.visibility =
+                            if (scanning || viewModel.isScanningVideos.value) View.VISIBLE else View.GONE
+                    }
+                }
+
+                launch {
+                    viewModel.isScanningVideos.collect { scanningVids ->
+                        binding.homeScanningBar.visibility =
+                            if (scanningVids || viewModel.isScanning.value) View.VISIBLE else View.GONE
+                    }
+                }
+
+                launch {
+                    viewModel.revokedVideoSafFolders.collect { revoked ->
+                        if (revoked.isEmpty()) {
+                            binding.homeSafRevokedBanner.visibility = View.GONE
+                        } else {
+                            binding.homeSafRevokedBanner.visibility = View.VISIBLE
+                            binding.homeSafRevokedText.text =
+                                getString(R.string.home_saf_revoked_banner, revoked.size)
+                        }
                     }
                 }
 
@@ -410,8 +481,9 @@ class HomeFragment : Fragment() {
 
                 launch {
                     viewModel.recentlyPlayed.collect { recent ->
-                        recentAdapter.submitList(recent)
-                        val vis = if (recent.isNotEmpty() && viewModel.allTracks.value.isNotEmpty()) {
+                        val capped = recent.take(8)
+                        recentAdapter.submitList(capped)
+                        val vis = if (capped.isNotEmpty() && viewModel.allTracks.value.isNotEmpty()) {
                             View.VISIBLE
                         } else {
                             View.GONE
@@ -424,9 +496,12 @@ class HomeFragment : Fragment() {
 
                 launch {
                     viewModel.albums.collect { albumList ->
+                        val map = HashMap<String, com.example.domain.model.AlbumGroup>()
                         val items = albumList.take(10).map { al ->
+                            val cardId = "home_album_${al.id}_${al.name}"
+                            map[cardId] = al
                             LibraryGroupItem(
-                                id = "home_album_${al.id}_${al.name}",
+                                id = cardId,
                                 title = al.name,
                                 subtitle = "${al.artist} · ${al.tracks.size}",
                                 iconRes = R.drawable.ic_album,
@@ -435,6 +510,7 @@ class HomeFragment : Fragment() {
                                 tracks = al.tracks
                             )
                         }
+                        currentAlbumGroupsById = map
                         albumsAdapter.submitList(items)
                         val vis = if (items.isNotEmpty()) View.VISIBLE else View.GONE
                         binding.sectionAlbumsHeader.visibility = vis
@@ -509,6 +585,12 @@ class HomeFragment : Fragment() {
 
                 launch {
                     viewModel.favoriteTracks.collect { favs ->
+                        val capped = favs.take(6)
+                        favoritesAdapter.submitList(capped)
+                        val favVis = if (capped.isNotEmpty()) View.VISIBLE else View.GONE
+                        binding.sectionFavoritesHeader.visibility = favVis
+                        binding.rvHomeFavorites.visibility = favVis
+
                         val count = favs.size + viewModel.favoriteVideoUris.value.size
                         binding.homeFavoritesCount.text =
                             if (count == 1) "1 elemento" else "$count elementos"
@@ -573,12 +655,20 @@ class HomeFragment : Fragment() {
         val hasAnyMedia = hasTracks || hasVideos
         val hasAudioPerm = viewModel.hasAudioPermission.value
 
-        binding.homeMusicCount.text = if (allTracks.size == 1) "1 pista" else "${allTracks.size} pistas"
-        binding.homeVideosCount.text = if (allVideos.size == 1) "1 vídeo" else "${allVideos.size} vídeos"
+        binding.homeMusicCount.text = if (allTracks.size == 1) {
+            getString(R.string.home_track_count_one)
+        } else {
+            getString(R.string.home_track_count_many, allTracks.size)
+        }
+        binding.homeVideosCount.text = if (allVideos.size == 1) {
+            getString(R.string.home_video_count_one)
+        } else {
+            getString(R.string.home_video_count_many, allVideos.size)
+        }
 
         binding.homeLibrarySubtitle.text = when {
-            hasAnyMedia -> "${allTracks.size} pistas · ${allVideos.size} vídeos locales"
-            hasAudioPerm -> "Sin archivos locales detectados todavía"
+            hasAnyMedia -> getString(R.string.home_library_counts_format, allTracks.size, allVideos.size)
+            hasAudioPerm -> getString(R.string.home_no_media_yet)
             else -> getString(R.string.app_tagline)
         }
 
@@ -586,19 +676,22 @@ class HomeFragment : Fragment() {
             binding.homePermissionCard.visibility = View.VISIBLE
             binding.btnGrantAudio.visibility = if (hasAudioPerm) View.GONE else View.VISIBLE
             binding.homeEmptyTitle.text = if (hasAudioPerm) {
-                "Biblioteca vacía"
+                getString(R.string.home_empty_library_title)
             } else {
                 getString(R.string.permission_audio_title)
             }
             binding.homeEmptyDesc.text = if (hasAudioPerm) {
-                "No se encontraron archivos locales aún. Añade una carpeta con SAF para empezar."
+                getString(R.string.home_empty_library_desc)
             } else {
                 getString(R.string.permission_audio_desc)
             }
             binding.homeQuickAccessRow.visibility = View.GONE
+            binding.homeQuickChipsScroll.visibility = View.GONE
             binding.homeContinueCard.visibility = View.GONE
             binding.sectionRecentHeader.visibility = View.GONE
             binding.rvRecentlyPlayed.visibility = View.GONE
+            binding.sectionFavoritesHeader.visibility = View.GONE
+            binding.rvHomeFavorites.visibility = View.GONE
             binding.sectionAlbumsHeader.visibility = View.GONE
             binding.rvHomeAlbums.visibility = View.GONE
             binding.sectionArtistsHeader.visibility = View.GONE
@@ -608,27 +701,29 @@ class HomeFragment : Fragment() {
         } else {
             binding.homePermissionCard.visibility = View.GONE
             binding.homeQuickAccessRow.visibility = View.VISIBLE
+            binding.homeQuickChipsScroll.visibility = View.VISIBLE
         }
     }
 
     private fun updateContinueCard() {
         if (_binding == null) return
         val all = viewModel.allTracks.value
-        if (all.isEmpty()) {
-            currentContinueTrack = null
-            binding.homeContinueCard.visibility = View.GONE
-            return
+        val pb = viewModel.playbackState.value
+        val prefs = viewModel.prefs.value
+
+        val activeTrack = pb.currentTrack
+        val persistedTrack = if (activeTrack == null && !prefs.lastTrackUri.isNullOrBlank()) {
+            all.firstOrNull { it.contentUri == prefs.lastTrackUri }
+        } else {
+            null
+        }
+        val recentTrack = if (activeTrack == null && persistedTrack == null) {
+            viewModel.recentlyPlayed.value.firstOrNull()
+        } else {
+            null
         }
 
-        val pb = viewModel.playbackState.value
-        val activeUri = pb.currentTrack?.contentUri
-        val candidate = if (activeUri != null) {
-            viewModel.recentlyPlayed.value.firstOrNull { it.contentUri != activeUri }
-                ?: all.firstOrNull { it.contentUri != activeUri }
-                ?: pb.currentTrack
-        } else {
-            viewModel.recentlyPlayed.value.firstOrNull() ?: all.firstOrNull()
-        }
+        val candidate = activeTrack ?: persistedTrack ?: recentTrack
         currentContinueTrack = candidate
 
         if (candidate == null) {
@@ -638,16 +733,45 @@ class HomeFragment : Fragment() {
 
         binding.homeContinueCard.visibility = View.VISIBLE
         binding.homeContinueBadge.text = when {
-            activeUri != null && candidate.contentUri != activeUri -> "SUGERENCIA"
-            activeUri != null -> "SONANDO AHORA"
-            else -> "CONTINUAR ESCUCHANDO"
+            activeTrack != null -> getString(R.string.home_continue_playing_now)
+            persistedTrack != null -> getString(R.string.home_continue_listening)
+            else -> getString(R.string.home_continue_recent)
         }
         binding.homeContinueTitle.text = candidate.title
         binding.homeContinueArtist.text = "${candidate.artist} · ${candidate.album}"
 
-        val isPlayingThis = pb.isPlaying && activeUri == candidate.contentUri
+        val posMs = when {
+            activeTrack != null -> pb.positionMs
+            persistedTrack != null -> prefs.lastPositionMs
+            else -> 0L
+        }.coerceAtLeast(0L)
+        val durMs = when {
+            activeTrack != null && pb.durationMs > 0L -> pb.durationMs
+            candidate.durationMs > 0L -> candidate.durationMs
+            else -> 0L
+        }
+
+        if (posMs > 0L && durMs > 0L) {
+            binding.homeContinueMeta.visibility = View.VISIBLE
+            binding.homeContinueMeta.text = getString(
+                R.string.home_continue_meta_format,
+                FormatUtils.formatDuration(posMs),
+                FormatUtils.formatDuration(durMs)
+            )
+            binding.homeContinueProgress.visibility = View.VISIBLE
+            binding.homeContinueProgress.progress =
+                ((posMs * 1000L) / durMs).toInt().coerceIn(0, 1000)
+        } else {
+            binding.homeContinueMeta.visibility = View.GONE
+            binding.homeContinueProgress.visibility = View.GONE
+        }
+
+        val isPlayingThis = pb.isPlaying && activeTrack?.contentUri == candidate.contentUri
         binding.btnContinuePlay.setImageResource(
             if (isPlayingThis) R.drawable.ic_pause else R.drawable.ic_play
+        )
+        binding.btnContinuePlay.contentDescription = getString(
+            if (isPlayingThis) R.string.np_cd_pause else R.string.np_cd_play
         )
 
         binding.homeContinueArtwork.bindSingle(
@@ -672,8 +796,11 @@ class HomeFragment : Fragment() {
         binding.homeContinueVideoTitle.text = candidate.title
         val dur = if (candidate.durationMs > 0L) FormatUtils.formatDuration(candidate.durationMs) else ""
         val pos = FormatUtils.formatDuration(candidate.lastPositionMs)
-        binding.homeContinueVideoMeta.text =
-            if (dur.isNotBlank()) "Quedó en $pos de $dur" else "Quedó en $pos"
+        binding.homeContinueVideoMeta.text = if (dur.isNotBlank()) {
+            getString(R.string.home_video_resume_progress, pos, dur)
+        } else {
+            getString(R.string.home_video_resume_pos, pos)
+        }
 
         if (candidate.durationMs > 0L) {
             binding.homeContinueVideoProgress.visibility = View.VISIBLE

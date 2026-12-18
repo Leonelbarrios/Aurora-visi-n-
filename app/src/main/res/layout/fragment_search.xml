@@ -130,6 +130,13 @@
                 app:glassText="Artistas" />
 
             <com.example.ui.glass.GlassChip
+                android:id="@+id/chip_search_folders"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="@string/search_chip_folders" />
+
+            <com.example.ui.glass.GlassChip
                 android:id="@+id/chip_search_playlists"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -187,6 +194,62 @@
             app:glassText="Limpiar búsqueda"
             app:glassVariant="secondary" />
     </com.example.ui.glass.GlassCard>
+
+    <!-- Local-Only Search History Panel (Level 1) -->
+    <LinearLayout
+        android:id="@+id/search_history_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
+        android:orientation="vertical"
+        android:paddingVertical="4dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/aurora_touch_target_min"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="@string/search_history_title"
+                android:textColor="?attr/auroraColorTextSecondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_search_history_clear"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:gravity="center"
+                android:minHeight="@dimen/aurora_touch_target_min"
+                android:paddingHorizontal="10dp"
+                android:text="@string/search_history_clear"
+                android:textColor="?attr/auroraColorAccent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_search_history"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false" />
+    </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_search_results"

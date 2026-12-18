@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 class SearchFragment : Fragment() {
 
     private enum class SearchFilter {
-        ALL, TRACKS, VIDEOS, ALBUMS, ARTISTS, COLLECTIONS
+        ALL, TRACKS, VIDEOS, ALBUMS, ARTISTS, FOLDERS, COLLECTIONS
     }
 
     private var _binding: FragmentSearchBinding? = null
@@ -41,8 +41,10 @@ class SearchFragment : Fragment() {
     private val viewModel: MainViewModel by activityViewModels()
 
     private lateinit var resultsAdapter: SearchResultsAdapter
+    private lateinit var historyAdapter: com.example.ui.adapter.SearchHistoryAdapter
     private var activeFilter: SearchFilter = SearchFilter.ALL
     private var debounceJob: Job? = null
+    private var searchAlbumsByGroupId = emptyMap<String, com.example.domain.model.AlbumGroup>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -60,18 +62,43 @@ class SearchFragment : Fragment() {
         resultsAdapter = SearchResultsAdapter(
             artworkCache = viewModel.artworkCache,
             onGroupClick = { item ->
+                recordCurrentQueryIfActive()
                 when {
                     item.id.startsWith("search_pl_") -> {
                         val id = item.id.removePrefix("search_pl_").toLongOrNull()
                         if (id != null) navigator?.openPlaylistDetailScreen(id)
                     }
+                    item.id.startsWith("search_album_") -> {
+                        val album = searchAlbumsByGroupId[item.id]
+                        if (album != null && navigator != null) {
+                            navigator.openLibraryAlbumGroup(album.name, album.id)
+                        } else if (item.tracks.isNotEmpty()) {
+                            viewModel.playTracks(item.tracks, 0)
+                        }
+                    }
+                    item.id.startsWith("search_artist_") -> {
+                        if (navigator != null) {
+                            navigator.openLibraryArtistGroup(item.title)
+                        } else if (item.tracks.isNotEmpty()) {
+                            viewModel.playTracks(item.tracks, 0)
+                        }
+                    }
+                    item.id.startsWith("search_folder_") -> {
+                        if (navigator != null) {
+                            navigator.openLibraryFolders()
+                        } else if (item.tracks.isNotEmpty()) {
+                            viewModel.playTracks(item.tracks, 0)
+                        }
+                    }
                     item.tracks.isNotEmpty() -> viewModel.playTracks(item.tracks, 0)
                 }
             },
             onGroupPlay = { item ->
+                recordCurrentQueryIfActive()
                 if (item.tracks.isNotEmpty()) viewModel.playTracks(item.tracks, 0)
             },
             onTrackClick = { track ->
+                recordCurrentQueryIfActive()
                 val list = viewModel.searchResults.value.tracks
                 val idx = list.indexOfFirst { it.contentUri == track.contentUri }.coerceAtLeast(0)
                 viewModel.playTracks(list, idx)
@@ -84,7 +111,7 @@ class SearchFragment : Fragment() {
                     viewModel.evictTrackArtwork(track)
                 }
             },
-            onGoToAlbum = { track -> navigator?.openLibraryAlbumGroup(track.album) },
+            onGoToAlbum = { track -> navigator?.openLibraryAlbumGroup(track.album, track.albumId) },
             onGoToArtist = { track -> navigator?.openLibraryArtistGroup(track.artist) },
             onAddToPlaylist = { track ->
                 ArtworkBinder.showAddToPlaylistSheet(
@@ -98,10 +125,12 @@ class SearchFragment : Fragment() {
                 )
             },
             onVideoClick = { video ->
+                recordCurrentQueryIfActive()
                 val queue = viewModel.searchResults.value.videos.ifEmpty { listOf(video) }
                 navigator?.openVideoPlayer(video, startFromBeginning = false, queue = queue)
             },
             onVideoPlayFromStart = { video ->
+                recordCurrentQueryIfActive()
                 val queue = viewModel.searchResults.value.videos.ifEmpty { listOf(video) }
                 navigator?.openVideoPlayer(video, startFromBeginning = true, queue = queue)
             },
@@ -151,6 +180,26 @@ class SearchFragment : Fragment() {
             adapter = resultsAdapter
         }
 
+        historyAdapter = com.example.ui.adapter.SearchHistoryAdapter(
+            onSelect = { histQuery ->
+                debounceJob?.cancel()
+                binding.searchEditText.setText(histQuery)
+                binding.searchEditText.setSelection(histQuery.length)
+                viewModel.updateSearchQuery(histQuery)
+                viewModel.addSearchHistory(histQuery)
+            },
+            onRemove = { histQuery ->
+                viewModel.removeSearchHistoryItem(histQuery)
+            }
+        )
+        binding.rvSearchHistory.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            adapter = historyAdapter
+        }
+        binding.btnSearchHistoryClear.setOnClickListener {
+            viewModel.clearSearchHistory()
+        }
+
         val currentQuery = viewModel.searchQuery.value
         if (binding.searchEditText.text?.toString() != currentQuery) {
             binding.searchEditText.setText(currentQuery)
@@ -165,7 +214,7 @@ class SearchFragment : Fragment() {
                 viewModel.updateSearchQuery("")
             } else {
                 debounceJob = viewLifecycleOwner.lifecycleScope.launch {
-                    delay(140L)
+                    delay(SEARCH_DEBOUNCE_MS)
                     viewModel.updateSearchQuery(str)
                 }
             }
@@ -173,7 +222,11 @@ class SearchFragment : Fragment() {
         binding.searchEditText.setOnEditorActionListener { v, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 debounceJob?.cancel()
-                viewModel.updateSearchQuery(v.text?.toString().orEmpty())
+                val submitted = v.text?.toString().orEmpty()
+                viewModel.updateSearchQuery(submitted)
+                if (submitted.isNotBlank()) {
+                    viewModel.addSearchHistory(submitted)
+                }
                 val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                 imm?.hideSoftInputFromWindow(v.windowToken, 0)
                 v.clearFocus()
@@ -191,6 +244,7 @@ class SearchFragment : Fragment() {
         binding.chipSearchVideos.setOnClickListener { selectFilter(SearchFilter.VIDEOS) }
         binding.chipSearchAlbums.setOnClickListener { selectFilter(SearchFilter.ALBUMS) }
         binding.chipSearchArtists.setOnClickListener { selectFilter(SearchFilter.ARTISTS) }
+        binding.chipSearchFolders.setOnClickListener { selectFilter(SearchFilter.FOLDERS) }
         binding.chipSearchPlaylists.setOnClickListener { selectFilter(SearchFilter.COLLECTIONS) }
 
         updateFilterChipVisuals()
@@ -209,6 +263,7 @@ class SearchFragment : Fragment() {
                         binding.chipSearchVideos.glassTier = tier
                         binding.chipSearchAlbums.glassTier = tier
                         binding.chipSearchArtists.glassTier = tier
+                        binding.chipSearchFolders.glassTier = tier
                         binding.chipSearchPlaylists.glassTier = tier
                     }
                 }
@@ -221,6 +276,7 @@ class SearchFragment : Fragment() {
                         binding.chipSearchVideos.refreshPersonalization()
                         binding.chipSearchAlbums.refreshPersonalization()
                         binding.chipSearchArtists.refreshPersonalization()
+                        binding.chipSearchFolders.refreshPersonalization()
                         binding.chipSearchPlaylists.refreshPersonalization()
                     }
                 }
@@ -245,12 +301,20 @@ class SearchFragment : Fragment() {
                         resultsAdapter.favoriteUris = favs
                     }
                 }
+                launch { viewModel.searchHistory.collect { renderResults() } }
                 launch { viewModel.hasAudioPermission.collect { renderResults() } }
                 launch { viewModel.hasVideoPermission.collect { renderResults() } }
                 launch { viewModel.allTracks.collect { renderResults() } }
                 launch { viewModel.allVideos.collect { renderResults() } }
                 launch { viewModel.searchResults.collect { renderResults() } }
             }
+        }
+    }
+
+    private fun recordCurrentQueryIfActive() {
+        val q = viewModel.searchQuery.value.trim()
+        if (q.isNotEmpty()) {
+            viewModel.addSearchHistory(q)
         }
     }
 
@@ -266,32 +330,49 @@ class SearchFragment : Fragment() {
         binding.chipSearchVideos.isSelected = activeFilter == SearchFilter.VIDEOS
         binding.chipSearchAlbums.isSelected = activeFilter == SearchFilter.ALBUMS
         binding.chipSearchArtists.isSelected = activeFilter == SearchFilter.ARTISTS
+        binding.chipSearchFolders.isSelected = activeFilter == SearchFilter.FOLDERS
         binding.chipSearchPlaylists.isSelected = activeFilter == SearchFilter.COLLECTIONS
+    }
+
+    private fun headerLabel(title: String, shown: Int, total: Int): String {
+        return if (total > shown) {
+            getString(R.string.search_header_capped_format, title, shown, total)
+        } else {
+            getString(R.string.search_header_count_format, title, total)
+        }
     }
 
     private fun renderResults() {
         if (_binding == null) return
         val results = viewModel.searchResults.value
         val query = viewModel.searchQuery.value.trim()
+        val history = viewModel.searchHistory.value
+        val capAll = com.example.core.LocalSearchEngine.DEFAULT_ALL_CATEGORY_CAP
 
+        val albumLookup = HashMap<String, com.example.domain.model.AlbumGroup>()
         val items = buildList {
             if ((activeFilter == SearchFilter.ALL || activeFilter == SearchFilter.TRACKS) && results.tracks.isNotEmpty()) {
-                add(SearchUiItem.Header("hdr_tracks", "Canciones (${results.tracks.size})"))
-                results.tracks.forEach { track ->
+                val subset = if (activeFilter == SearchFilter.ALL) results.tracks.take(capAll) else results.tracks
+                add(SearchUiItem.Header("hdr_tracks", headerLabel("Canciones", subset.size, results.totalTracks)))
+                subset.forEach { track ->
                     add(SearchUiItem.TrackItem("trk_${track.contentUri}", track))
                 }
             }
             if ((activeFilter == SearchFilter.ALL || activeFilter == SearchFilter.VIDEOS) && results.videos.isNotEmpty()) {
-                add(SearchUiItem.Header("hdr_videos", "Vídeos (${results.videos.size})"))
-                results.videos.forEach { video ->
+                val subset = if (activeFilter == SearchFilter.ALL) results.videos.take(capAll) else results.videos
+                add(SearchUiItem.Header("hdr_videos", headerLabel("Vídeos", subset.size, results.totalVideos)))
+                subset.forEach { video ->
                     add(SearchUiItem.VideoRowItem("vid_${video.contentUri}", video))
                 }
             }
             if ((activeFilter == SearchFilter.ALL || activeFilter == SearchFilter.ALBUMS) && results.albums.isNotEmpty()) {
-                add(SearchUiItem.Header("hdr_albums", "Álbumes (${results.albums.size})"))
-                results.albums.forEach { album ->
+                val subset = if (activeFilter == SearchFilter.ALL) results.albums.take(capAll) else results.albums
+                add(SearchUiItem.Header("hdr_albums", headerLabel("Álbumes", subset.size, results.totalAlbums)))
+                subset.forEach { album ->
+                    val gid = "search_album_${album.id}_${album.name}"
+                    albumLookup[gid] = album
                     val group = LibraryGroupItem(
-                        id = "search_album_${album.id}_${album.name}",
+                        id = gid,
                         title = album.name,
                         subtitle = "${album.artist} · ${album.tracks.size} canciones",
                         iconRes = R.drawable.ic_album,
@@ -303,8 +384,9 @@ class SearchFragment : Fragment() {
                 }
             }
             if ((activeFilter == SearchFilter.ALL || activeFilter == SearchFilter.ARTISTS) && results.artists.isNotEmpty()) {
-                add(SearchUiItem.Header("hdr_artists", "Artistas (${results.artists.size})"))
-                results.artists.forEach { artist ->
+                val subset = if (activeFilter == SearchFilter.ALL) results.artists.take(capAll) else results.artists
+                add(SearchUiItem.Header("hdr_artists", headerLabel("Artistas", subset.size, results.totalArtists)))
+                subset.forEach { artist ->
                     val group = LibraryGroupItem(
                         id = "search_artist_${artist.name}",
                         title = artist.name,
@@ -317,9 +399,30 @@ class SearchFragment : Fragment() {
                     add(SearchUiItem.GroupItem(group.id, group))
                 }
             }
+            if ((activeFilter == SearchFilter.ALL || activeFilter == SearchFilter.FOLDERS) && results.folders.isNotEmpty()) {
+                val subset = if (activeFilter == SearchFilter.ALL) results.folders.take(capAll) else results.folders
+                add(
+                    SearchUiItem.Header(
+                        "hdr_folders",
+                        headerLabel(getString(R.string.search_header_folders), subset.size, results.totalFolders)
+                    )
+                )
+                subset.forEach { folder ->
+                    val tag = if (folder.isSafTree) "SAF · " else ""
+                    val group = LibraryGroupItem(
+                        id = "search_folder_${folder.path}",
+                        title = folder.name,
+                        subtitle = "$tag${folder.tracks.size} canciones",
+                        iconRes = R.drawable.ic_folder,
+                        tracks = folder.tracks
+                    )
+                    add(SearchUiItem.GroupItem(group.id, group))
+                }
+            }
             if ((activeFilter == SearchFilter.ALL || activeFilter == SearchFilter.COLLECTIONS) && results.playlists.isNotEmpty()) {
-                add(SearchUiItem.Header("hdr_playlists", "Playlists de música (${results.playlists.size})"))
-                results.playlists.forEach { playlist ->
+                val subset = if (activeFilter == SearchFilter.ALL) results.playlists.take(capAll) else results.playlists
+                add(SearchUiItem.Header("hdr_playlists", headerLabel("Playlists de música", subset.size, results.totalPlaylists)))
+                subset.forEach { playlist ->
                     val group = LibraryGroupItem(
                         id = "search_pl_${playlist.id}",
                         title = playlist.name,
@@ -333,14 +436,20 @@ class SearchFragment : Fragment() {
                 }
             }
             if ((activeFilter == SearchFilter.ALL || activeFilter == SearchFilter.COLLECTIONS) && results.videoCollections.isNotEmpty()) {
-                add(SearchUiItem.Header("hdr_vcols", "Colecciones de vídeo (${results.videoCollections.size})"))
-                results.videoCollections.forEach { col ->
+                val subset = if (activeFilter == SearchFilter.ALL) results.videoCollections.take(capAll) else results.videoCollections
+                add(SearchUiItem.Header("hdr_vcols", headerLabel("Colecciones de vídeo", subset.size, results.totalVideoCollections)))
+                subset.forEach { col ->
                     add(SearchUiItem.VideoCollectionRowItem("vcol_${col.id}", col))
                 }
             }
         }
+        searchAlbumsByGroupId = albumLookup
 
         resultsAdapter.submitList(items)
+
+        val showHistory = query.isEmpty() && history.isNotEmpty()
+        historyAdapter.submitList(history)
+        binding.searchHistorySection.visibility = if (showHistory) View.VISIBLE else View.GONE
 
         val navigator = activity as? AuroraHostNavigator
         val hasAudioPerm = viewModel.hasAudioPermission.value
@@ -352,7 +461,7 @@ class SearchFragment : Fragment() {
         binding.searchStatusText.text = when {
             query.isEmpty() -> "$tracksCount pistas · $videosCount vídeos"
             items.isEmpty() -> "0 resultados para \"$query\""
-            else -> "${results.tracks.size} canciones · ${results.videos.size} vídeos · ${results.playlists.size + results.videoCollections.size} colecciones"
+            else -> "${results.totalTracks} canciones · ${results.totalVideos} vídeos · ${results.totalFolders} carpetas"
         }
 
         if (items.isNotEmpty()) {
@@ -360,6 +469,10 @@ class SearchFragment : Fragment() {
             binding.rvSearchResults.visibility = View.VISIBLE
         } else {
             binding.rvSearchResults.visibility = View.GONE
+            if (showHistory && hasAnyMedia) {
+                binding.searchEmptyCard.visibility = View.GONE
+                return
+            }
             binding.searchEmptyCard.visibility = View.VISIBLE
             when {
                 !hasAnyMedia && !hasAudioPerm && !hasVideoPerm -> {
@@ -380,14 +493,12 @@ class SearchFragment : Fragment() {
                 }
                 query.isEmpty() -> {
                     binding.searchEmptyTitle.text = "Busca en toda tu biblioteca local"
-                    binding.searchEmptyDesc.text =
-                        "Encuentra al instante canciones, vídeos, artistas, álbumes o colecciones."
+                    binding.searchEmptyDesc.text = getString(R.string.search_empty_hint)
                     binding.btnSearchEmptyAction.visibility = View.GONE
                 }
                 else -> {
                     binding.searchEmptyTitle.text = "Sin resultados"
-                    binding.searchEmptyDesc.text =
-                        "No se encontraron coincidencias para \"$query\" en esta categoría."
+                    binding.searchEmptyDesc.text = getString(R.string.search_no_results_format, query)
                     binding.btnSearchEmptyAction.visibility = View.VISIBLE
                     binding.btnSearchEmptyAction.setText("Limpiar búsqueda")
                     binding.btnSearchEmptyAction.setOnClickListener {
@@ -403,5 +514,9 @@ class SearchFragment : Fragment() {
         debounceJob?.cancel()
         super.onDestroyView()
         _binding = null
+    }
+
+    companion object {
+        const val SEARCH_DEBOUNCE_MS = 220L
     }
 }

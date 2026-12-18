@@ -1,0 +1,342 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/library_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingTop="12dp">
+
+    <!-- Minimal Header: Back (when drilldown) + Title left + Live Count Pill right -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_library_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="Volver a categorías"
+            android:src="@drawable/ic_back"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/library_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Biblioteca"
+            android:textAppearance="@style/TextAppearance.Aurora.DisplayMedium"
+            android:textSize="26sp" />
+
+        <TextView
+            android:id="@+id/library_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_badge_pill"
+            android:ellipsize="end"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:maxLines="1"
+            android:maxWidth="170dp"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp"
+            android:text="0 canciones"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/library_scanning_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="6dp"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <!-- Category Tabs -->
+    <HorizontalScrollView
+        android:id="@+id/library_tabs_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/library_tab_chips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp">
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_all"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:glassSelected="true"
+                app:glassText="Todo" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_songs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Canciones" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_albums"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Álbumes" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_artists"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Artistas" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_folders"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Carpetas" />
+
+            <com.example.ui.glass.AuroraGlassTab
+                android:id="@+id/tab_favorites"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:glassText="Favoritos" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Relocated Action & Utility Bar (Play · Aleatorio · Search · Sort · More) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/library_actions_bar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_library_play_all"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                app:glassIcon="@drawable/ic_play"
+                app:glassText="Sonar"
+                app:glassVariant="primary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_library_shuffle_all"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                app:glassIcon="@drawable/ic_shuffle"
+                app:glassText="Azar"
+                app:glassVariant="secondary" />
+        </LinearLayout>
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_library_search"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Filtrar en biblioteca"
+            android:src="@drawable/ic_search" />
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_library_sort"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Ordenar biblioteca"
+            android:src="@drawable/ic_sort" />
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_library_more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="Más opciones de biblioteca"
+            android:src="@drawable/ic_more" />
+    </LinearLayout>
+
+    <!-- Collapsible Inline Library Filter Search (Level 1) -->
+    <LinearLayout
+        android:id="@+id/library_search_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_search"
+            app:tint="?attr/auroraColorAccent" />
+
+        <EditText
+            android:id="@+id/library_search_input"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:hint="Filtrar en biblioteca…"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Aurora.Body"
+            android:textColorHint="?attr/auroraColorTextSecondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- Multi-Select Batch Action Bar (Level 1) -->
+    <LinearLayout
+        android:id="@+id/library_batch_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
+        android:orientation="vertical"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/batch_count_label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="0 seleccionadas"
+                android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+                android:textSize="13sp" />
+
+            <com.example.ui.glass.GlassChip
+                android:id="@+id/btn_batch_clear"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:glassText="Limpiar" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/btn_batch_play"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:glassIcon="@drawable/ic_play"
+                    app:glassText="Reproducir" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/btn_batch_queue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_queue"
+                    app:glassText="A la cola" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/btn_batch_playlist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_playlists"
+                    app:glassText="A playlist" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/btn_batch_favorite"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_favorite"
+                    app:glassText="Favoritas" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <com.example.ui.glass.GlassCard
+        android:id="@+id/library_empty_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="16dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/library_empty_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:gravity="center"
+            android:text="No hay música en esta vista."
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:textSize="14sp" />
+
+        <com.example.ui.glass.GlassButton
+            android:id="@+id/btn_library_empty_action"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:visibility="gone"
+            app:glassText="Explorar"
+            app:glassVariant="primary" />
+    </com.example.ui.glass.GlassCard>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_library"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="130dp" />
+</LinearLayout>

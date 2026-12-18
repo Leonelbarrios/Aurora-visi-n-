@@ -422,6 +422,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         tab: TopTab,
         libraryInitialTab: String? = null,
         libraryGroupFilter: String? = null,
+        libraryAlbumId: Long? = null,
         collectionsShowVideo: Boolean? = null
     ) {
         currentTab = tab
@@ -447,7 +448,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         if (target == null) {
             target = when (tab) {
                 TopTab.HOME -> HomeFragment()
-                TopTab.LIBRARY -> LibraryFragment.newInstance(libraryInitialTab, libraryGroupFilter)
+                TopTab.LIBRARY -> LibraryFragment.newInstance(libraryInitialTab, libraryGroupFilter, libraryAlbumId)
                 TopTab.VIDEOS -> VideosFragment()
                 TopTab.PLAYLISTS -> PlaylistsFragment.newInstance(collectionsShowVideo ?: false)
                 TopTab.SEARCH -> SearchFragment()
@@ -456,7 +457,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         } else {
             tx.show(target)
             if (tab == TopTab.LIBRARY && libraryInitialTab != null && target is LibraryFragment) {
-                target.selectExternalTab(libraryInitialTab, libraryGroupFilter)
+                target.selectExternalTab(libraryInitialTab, libraryGroupFilter, libraryAlbumId)
             } else if (tab == TopTab.PLAYLISTS && collectionsShowVideo != null && target is PlaylistsFragment) {
                 target.selectCollectionsTab(collectionsShowVideo)
             }
@@ -835,11 +836,12 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         selectTopTab(TopTab.LIBRARY, libraryInitialTab = LibraryFragment.ARG_TAB_ARTISTS)
     }
 
-    override fun openLibraryAlbumGroup(albumName: String) {
+    override fun openLibraryAlbumGroup(albumName: String, albumId: Long?) {
         selectTopTab(
             TopTab.LIBRARY,
             libraryInitialTab = LibraryFragment.ARG_TAB_ALBUMS,
-            libraryGroupFilter = albumName
+            libraryGroupFilter = albumName,
+            libraryAlbumId = albumId
         )
     }
 

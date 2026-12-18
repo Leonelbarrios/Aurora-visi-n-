@@ -41,15 +41,21 @@ class LibraryFragment : Fragment() {
 
     private lateinit var trackAdapter: TrackAdapter
     private lateinit var groupAdapter: GroupAdapter
+    private lateinit var artistAlbumsAdapter: com.example.ui.adapter.HomeGroupCardAdapter
 
     private var currentTab: Tab = Tab.ALL
     private var drillDownTitle: String? = null
+    private var drillDownAlbumId: Long? = null
+    private var drillDownArtistName: String? = null
     private var drillDownTracks: List<Track> = emptyList()
     private var pendingGroupFilter: String? = null
+    private var pendingGroupAlbumId: Long? = null
     private var selectionMode: Boolean = false
     private val selectedUris = linkedSetOf<String>()
     private var currentIsGridLayout: Boolean? = null
     private var lastBottomInsetPx: Int = 0
+    private val tabScrollStates = HashMap<String, android.os.Parcelable>()
+    private var artistAlbumsById = emptyMap<String, com.example.domain.model.AlbumGroup>()
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -66,7 +72,27 @@ class LibraryFragment : Fragment() {
         if (savedInstanceState == null) {
             currentTab = mapExternalTab(arguments?.getString(ARG_INITIAL_TAB)) ?: Tab.ALL
             pendingGroupFilter = arguments?.getString(ARG_INITIAL_GROUP)
+            pendingGroupAlbumId = arguments?.takeIf { it.containsKey(ARG_INITIAL_ALBUM_ID) }
+                ?.getLong(ARG_INITIAL_ALBUM_ID)
+        } else {
+            currentTab = savedInstanceState.getString(STATE_TAB)
+                ?.let { runCatching { Tab.valueOf(it) }.getOrNull() }
+                ?: Tab.ALL
+            val savedDrill = savedInstanceState.getString(STATE_DRILL_TITLE)
+            if (savedDrill != null) {
+                pendingGroupFilter = savedDrill
+                pendingGroupAlbumId = savedInstanceState
+                    .takeIf { it.containsKey(STATE_DRILL_ALBUM_ID) }
+                    ?.getLong(STATE_DRILL_ALBUM_ID)
+            }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_TAB, currentTab.name)
+        drillDownTitle?.let { outState.putString(STATE_DRILL_TITLE, it) }
+        drillDownAlbumId?.let { outState.putLong(STATE_DRILL_ALBUM_ID, it) }
     }
 
     override fun onCreateView(
@@ -91,7 +117,7 @@ class LibraryFragment : Fragment() {
             onToggleFavorite = { track -> viewModel.toggleFavorite(track.contentUri) },
             onPlayNext = { track -> viewModel.addToQueueNext(track) },
             onAddToQueueEnd = { track -> viewModel.addToQueueEnd(track) },
-            onGoToAlbum = { track -> openAlbumDrillDown(track.album) },
+            onGoToAlbum = { track -> openAlbumDrillDown(track.album, track.albumId) },
             onGoToArtist = { track -> openArtistDrillDown(track.artist) },
             onShowTrackInfo = { track ->
                 ArtworkBinder.showTrackInfoDialog(requireContext(), track) {
@@ -124,7 +150,10 @@ class LibraryFragment : Fragment() {
         groupAdapter = GroupAdapter(
             artworkCache = viewModel.artworkCache,
             onGroupClick = { group ->
+                saveCurrentScrollState()
                 drillDownTitle = group.title
+                drillDownAlbumId = parseAlbumIdFromGroupId(group.id)
+                drillDownArtistName = if (currentTab == Tab.ARTISTS) group.title else null
                 drillDownTracks = group.tracks
                 backCallback.isEnabled = true
                 renderCurrentView()
@@ -133,6 +162,18 @@ class LibraryFragment : Fragment() {
                 viewModel.playTracks(group.tracks, 0)
             }
         )
+
+        artistAlbumsAdapter = com.example.ui.adapter.HomeGroupCardAdapter(
+            artworkCache = viewModel.artworkCache,
+            onGroupClick = { item ->
+                val album = artistAlbumsById[item.id] ?: return@HomeGroupCardAdapter
+                openAlbumDrillDown(album.name, album.id)
+            }
+        )
+        binding.rvLibraryArtistAlbums.apply {
+            layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+            adapter = artistAlbumsAdapter
+        }
 
         binding.rvLibrary.layoutManager = LinearLayoutManager(requireContext())
 
@@ -144,11 +185,19 @@ class LibraryFragment : Fragment() {
         binding.tabFavorites.setOnClickListener { selectTab(Tab.FAVORITES) }
 
         binding.librarySearchInput.setText(viewModel.libraryQuery.value)
+        binding.btnLibrarySearchClear.visibility =
+            if (viewModel.libraryQuery.value.isNotEmpty()) View.VISIBLE else View.GONE
         if (viewModel.libraryQuery.value.isNotEmpty()) {
             binding.librarySearchCard.visibility = View.VISIBLE
         }
         binding.librarySearchInput.doAfterTextChanged { text ->
-            viewModel.updateLibraryQuery(text?.toString().orEmpty())
+            val q = text?.toString().orEmpty()
+            binding.btnLibrarySearchClear.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+            viewModel.updateLibraryQuery(q)
+        }
+        binding.btnLibrarySearchClear.setOnClickListener {
+            binding.librarySearchInput.setText("")
+            viewModel.updateLibraryQuery("")
         }
 
         binding.btnLibrarySearch.setOnClickListener {
@@ -157,6 +206,15 @@ class LibraryFragment : Fragment() {
                 binding.librarySearchInput.setText("")
             }
             binding.librarySearchCard.visibility = if (isVisible) View.GONE else View.VISIBLE
+        }
+        binding.btnLibraryViewToggle.setOnClickListener {
+            saveCurrentScrollState()
+            when (currentTab) {
+                Tab.ALBUMS -> viewModel.toggleLibraryAlbumsViewMode()
+                Tab.ARTISTS -> viewModel.toggleLibraryArtistsViewMode()
+                else -> Unit
+            }
+            renderCurrentView()
         }
         binding.btnLibrarySort.setOnClickListener { showSortDialog() }
         binding.btnLibraryMore.setOnClickListener { anchor ->
@@ -217,57 +275,95 @@ class LibraryFragment : Fragment() {
         observeState()
     }
 
-    fun selectExternalTab(tabKey: String, groupFilter: String? = null) {
+    fun selectExternalTab(tabKey: String, groupFilter: String? = null, albumId: Long? = null) {
         val target = mapExternalTab(tabKey) ?: return
         pendingGroupFilter = groupFilter
+        pendingGroupAlbumId = albumId
         if (_binding != null) {
-            selectTab(target, preservePendingGroup = groupFilter != null)
+            selectTab(target, preservePendingGroup = groupFilter != null || albumId != null)
         } else {
             currentTab = target
         }
     }
 
-    private fun openAlbumDrillDown(albumName: String) {
+    private fun openAlbumDrillDown(albumName: String, albumId: Long? = null) {
+        saveCurrentScrollState()
         currentTab = Tab.ALBUMS
         pendingGroupFilter = albumName
+        pendingGroupAlbumId = albumId
         updateTabVisuals()
         tryApplyPendingGroupDrillDown()
         renderCurrentView()
     }
 
     private fun openArtistDrillDown(artistName: String) {
+        saveCurrentScrollState()
         currentTab = Tab.ARTISTS
         pendingGroupFilter = artistName
+        pendingGroupAlbumId = null
         updateTabVisuals()
         tryApplyPendingGroupDrillDown()
         renderCurrentView()
     }
 
+    private fun parseAlbumIdFromGroupId(groupId: String): Long? {
+        if (!groupId.startsWith("album_")) return null
+        val rest = groupId.removePrefix("album_")
+        return rest.substringBefore('_').toLongOrNull()
+    }
+
     private fun tryApplyPendingGroupDrillDown(): Boolean {
-        val targetName = pendingGroupFilter ?: return false
+        val targetName = pendingGroupFilter
+        val targetAlbumId = pendingGroupAlbumId
+        if (targetName == null && targetAlbumId == null) return false
         when (currentTab) {
             Tab.ALBUMS -> {
-                val match = viewModel.albums.value.firstOrNull {
-                    it.name.equals(targetName, ignoreCase = true)
+                val match = (if (targetAlbumId != null) {
+                    viewModel.albums.value.firstOrNull {
+                        it.id == targetAlbumId &&
+                            (targetName == null || it.name.equals(targetName, ignoreCase = true))
+                    } ?: viewModel.albums.value.firstOrNull { it.id == targetAlbumId }
+                } else null) ?: viewModel.albums.value.firstOrNull {
+                    targetName != null && it.name.equals(targetName, ignoreCase = true)
                 } ?: return false
                 pendingGroupFilter = null
+                pendingGroupAlbumId = null
                 drillDownTitle = match.name
+                drillDownAlbumId = match.id
+                drillDownArtistName = null
                 drillDownTracks = match.tracks
                 backCallback.isEnabled = true
                 return true
             }
             Tab.ARTISTS -> {
                 val match = viewModel.artists.value.firstOrNull {
-                    it.name.equals(targetName, ignoreCase = true)
+                    targetName != null && it.name.equals(targetName, ignoreCase = true)
                 } ?: return false
                 pendingGroupFilter = null
+                pendingGroupAlbumId = null
                 drillDownTitle = match.name
+                drillDownAlbumId = null
+                drillDownArtistName = match.name
+                drillDownTracks = match.tracks
+                backCallback.isEnabled = true
+                return true
+            }
+            Tab.FOLDERS -> {
+                val match = viewModel.folders.value.firstOrNull {
+                    targetName != null && (it.path == targetName || it.name.equals(targetName, ignoreCase = true))
+                } ?: return false
+                pendingGroupFilter = null
+                pendingGroupAlbumId = null
+                drillDownTitle = match.name
+                drillDownAlbumId = null
+                drillDownArtistName = null
                 drillDownTracks = match.tracks
                 backCallback.isEnabled = true
                 return true
             }
             else -> {
                 pendingGroupFilter = null
+                pendingGroupAlbumId = null
                 return false
             }
         }
@@ -329,9 +425,27 @@ class LibraryFragment : Fragment() {
             .show()
     }
 
+    private fun currentScrollKey(): String =
+        if (drillDownTitle != null) "${currentTab.name}_DRILL_${drillDownAlbumId ?: ""}_${drillDownTitle}" else currentTab.name
+
+    private fun saveCurrentScrollState() {
+        if (_binding == null) return
+        binding.rvLibrary.layoutManager?.onSaveInstanceState()?.let {
+            tabScrollStates[currentScrollKey()] = it
+        }
+    }
+
+    private fun restoreCurrentScrollState() {
+        if (_binding == null) return
+        val saved = tabScrollStates[currentScrollKey()] ?: return
+        binding.rvLibrary.layoutManager?.onRestoreInstanceState(saved)
+    }
+
     private fun selectTab(tab: Tab, preservePendingGroup: Boolean = false) {
+        saveCurrentScrollState()
         if (!preservePendingGroup) {
             pendingGroupFilter = null
+            pendingGroupAlbumId = null
         }
         val supportsTrackSelection = tab == Tab.ALL || tab == Tab.SONGS || tab == Tab.FAVORITES
         if (!supportsTrackSelection && selectionMode) {
@@ -340,6 +454,8 @@ class LibraryFragment : Fragment() {
             syncSelectionUi()
         }
         drillDownTitle = null
+        drillDownAlbumId = null
+        drillDownArtistName = null
         drillDownTracks = emptyList()
         currentTab = tab
         if (!selectionMode) backCallback.isEnabled = false
@@ -348,6 +464,7 @@ class LibraryFragment : Fragment() {
             tryApplyPendingGroupDrillDown()
         }
         renderCurrentView()
+        restoreCurrentScrollState()
     }
 
     private fun updateTabVisuals() {
@@ -398,10 +515,14 @@ class LibraryFragment : Fragment() {
     }
 
     private fun exitDrillDown() {
+        saveCurrentScrollState()
         drillDownTitle = null
+        drillDownAlbumId = null
+        drillDownArtistName = null
         drillDownTracks = emptyList()
         backCallback.isEnabled = selectionMode
         renderCurrentView()
+        restoreCurrentScrollState()
     }
 
     private fun activeTrackList(): List<Track> {
@@ -423,6 +544,22 @@ class LibraryFragment : Fragment() {
         binding.btnLibraryBack.visibility = if (inDrillDown) View.VISIBLE else View.GONE
         binding.libraryTabsScroll.visibility = if (inDrillDown) View.GONE else View.VISIBLE
 
+        val showViewToggle = !inDrillDown && (currentTab == Tab.ALBUMS || currentTab == Tab.ARTISTS)
+        binding.btnLibraryViewToggle.visibility = if (showViewToggle) View.VISIBLE else View.GONE
+        if (showViewToggle) {
+            val isGrid = if (currentTab == Tab.ALBUMS) {
+                viewModel.libraryAlbumsGrid.value
+            } else {
+                viewModel.libraryArtistsGrid.value
+            }
+            binding.btnLibraryViewToggle.setImageResource(
+                if (isGrid) R.drawable.ic_list_view else R.drawable.ic_grid_view
+            )
+            binding.btnLibraryViewToggle.contentDescription = getString(
+                if (isGrid) R.string.library_view_list_cd else R.string.library_view_grid_cd
+            )
+        }
+
         if (inDrillDown) {
             ensureLibraryLayout(useGrid = false)
             val transformed = viewModel.applyLibraryTransform(drillDownTracks)
@@ -430,6 +567,7 @@ class LibraryFragment : Fragment() {
             binding.libraryCount.text = "${transformed.size} canciones · ${viewModel.librarySortOrder.value.label}"
             binding.libraryActionsBar.visibility =
                 if (transformed.isNotEmpty()) View.VISIBLE else View.GONE
+            bindArtistAssociatedAlbums(drillDownArtistName)
             if (binding.rvLibrary.adapter !== trackAdapter) {
                 binding.rvLibrary.adapter = trackAdapter
             }
@@ -438,7 +576,8 @@ class LibraryFragment : Fragment() {
             return
         }
 
-        binding.libraryTitle.text = "Biblioteca"
+        binding.libraryArtistAlbumsSection.visibility = View.GONE
+        binding.libraryTitle.text = getString(R.string.library_title)
 
         when (currentTab) {
             Tab.ALL, Tab.SONGS, Tab.FAVORITES -> {
@@ -460,9 +599,13 @@ class LibraryFragment : Fragment() {
                 updateEmptyState(isEmpty = tracks.isEmpty())
             }
             Tab.ALBUMS -> {
-                val q = viewModel.libraryQuery.value.trim().lowercase()
+                val q = com.example.core.LocalSearchEngine.normalize(viewModel.libraryQuery.value)
                 val items = viewModel.albums.value
-                    .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.artist.lowercase().contains(q) }
+                    .filter {
+                        q.isEmpty() ||
+                            com.example.core.LocalSearchEngine.matches(it.name, q) ||
+                            com.example.core.LocalSearchEngine.matches(it.artist, q)
+                    }
                     .map { al ->
                         val first = al.tracks.firstOrNull()
                         LibraryGroupItem(
@@ -475,12 +618,17 @@ class LibraryFragment : Fragment() {
                             tracks = al.tracks
                         )
                     }
-                showGroupList(items, "${items.size} álbumes", useGrid = true)
+                val label = if (items.size == 1) {
+                    getString(R.string.library_album_count_one)
+                } else {
+                    getString(R.string.library_album_count_many, items.size)
+                }
+                showGroupList(items, label, useGrid = viewModel.libraryAlbumsGrid.value)
             }
             Tab.ARTISTS -> {
-                val q = viewModel.libraryQuery.value.trim().lowercase()
+                val q = com.example.core.LocalSearchEngine.normalize(viewModel.libraryQuery.value)
                 val items = viewModel.artists.value
-                    .filter { q.isEmpty() || it.name.lowercase().contains(q) }
+                    .filter { q.isEmpty() || com.example.core.LocalSearchEngine.matches(it.name, q) }
                     .map { a ->
                         LibraryGroupItem(
                             id = "artist_${a.name}",
@@ -492,12 +640,21 @@ class LibraryFragment : Fragment() {
                             tracks = a.tracks
                         )
                     }
-                showGroupList(items, "${items.size} artistas", useGrid = false)
+                val label = if (items.size == 1) {
+                    getString(R.string.library_artist_count_one)
+                } else {
+                    getString(R.string.library_artist_count_many, items.size)
+                }
+                showGroupList(items, label, useGrid = viewModel.libraryArtistsGrid.value)
             }
             Tab.FOLDERS -> {
-                val q = viewModel.libraryQuery.value.trim().lowercase()
+                val q = com.example.core.LocalSearchEngine.normalize(viewModel.libraryQuery.value)
                 val items = viewModel.folders.value
-                    .filter { q.isEmpty() || it.name.lowercase().contains(q) }
+                    .filter {
+                        q.isEmpty() ||
+                            com.example.core.LocalSearchEngine.matches(it.name, q) ||
+                            com.example.core.LocalSearchEngine.matches(it.path, q)
+                    }
                     .map { f ->
                         val tag = if (f.isSafTree) "SAF · " else ""
                         LibraryGroupItem(
@@ -508,9 +665,47 @@ class LibraryFragment : Fragment() {
                             tracks = f.tracks
                         )
                     }
-                showGroupList(items, "${items.size} carpetas", useGrid = false)
+                val label = if (items.size == 1) {
+                    getString(R.string.library_folder_count_one)
+                } else {
+                    getString(R.string.library_folder_count_many, items.size)
+                }
+                showGroupList(items, label, useGrid = false)
             }
         }
+    }
+
+    private fun bindArtistAssociatedAlbums(artistName: String?) {
+        if (artistName.isNullOrBlank()) {
+            binding.libraryArtistAlbumsSection.visibility = View.GONE
+            artistAlbumsById = emptyMap()
+            return
+        }
+        val artistAlbums = viewModel.albums.value.filter { al ->
+            al.tracks.any { it.artist.equals(artistName, ignoreCase = true) }
+        }
+        if (artistAlbums.size <= 1) {
+            binding.libraryArtistAlbumsSection.visibility = View.GONE
+            artistAlbumsById = emptyMap()
+            return
+        }
+        val map = HashMap<String, com.example.domain.model.AlbumGroup>(artistAlbums.size)
+        val items = artistAlbums.map { al ->
+            val key = "artist_album_${al.id}_${al.name}"
+            map[key] = al
+            LibraryGroupItem(
+                id = key,
+                title = al.name,
+                subtitle = "${al.tracks.size} canciones",
+                iconRes = R.drawable.ic_album,
+                artworkTrackUri = al.tracks.firstOrNull()?.contentUri,
+                artworkUri = al.artworkUri,
+                tracks = al.tracks
+            )
+        }
+        artistAlbumsById = map
+        artistAlbumsAdapter.submitList(items)
+        binding.libraryArtistAlbumsSection.visibility = View.VISIBLE
     }
 
     private fun ensureLibraryLayout(useGrid: Boolean) {
@@ -562,9 +757,9 @@ class LibraryFragment : Fragment() {
 
         when {
             hasFilterOrQuery -> {
-                binding.libraryEmptyText.text = "No hay resultados con los filtros actuales."
+                binding.libraryEmptyText.text = getString(R.string.library_empty_filtered)
                 binding.btnLibraryEmptyAction.visibility = View.VISIBLE
-                binding.btnLibraryEmptyAction.setText("Limpiar filtros")
+                binding.btnLibraryEmptyAction.setText(getString(R.string.library_empty_clear_filters))
                 binding.btnLibraryEmptyAction.setOnClickListener {
                     binding.librarySearchInput.setText("")
                     viewModel.updateLibraryQuery("")
@@ -572,28 +767,25 @@ class LibraryFragment : Fragment() {
                 }
             }
             currentTab == Tab.FAVORITES -> {
-                binding.libraryEmptyText.text =
-                    "Aún no tienes canciones favoritas. Toca el corazón en cualquier pista."
+                binding.libraryEmptyText.text = getString(R.string.library_empty_favorites)
                 binding.btnLibraryEmptyAction.visibility = if (hasAnyTracks) View.VISIBLE else View.GONE
-                binding.btnLibraryEmptyAction.setText("Ver canciones")
+                binding.btnLibraryEmptyAction.setText(getString(R.string.library_empty_view_songs))
                 binding.btnLibraryEmptyAction.setOnClickListener { selectTab(Tab.ALL) }
             }
             !hasAnyTracks && !hasPerm -> {
-                binding.libraryEmptyText.text =
-                    "Aurora necesita permiso de audio para mostrar tu música local o puedes elegir una carpeta SAF."
+                binding.libraryEmptyText.text = getString(R.string.library_empty_permission)
                 binding.btnLibraryEmptyAction.visibility = View.VISIBLE
-                binding.btnLibraryEmptyAction.setText("Conceder permiso")
+                binding.btnLibraryEmptyAction.setText(getString(R.string.library_empty_grant_permission))
                 binding.btnLibraryEmptyAction.setOnClickListener { navigator?.requestAudioPermission() }
             }
             !hasAnyTracks -> {
-                binding.libraryEmptyText.text =
-                    "Sin pistas detectadas en MediaStore. Selecciona una carpeta con SAF o reescanea."
+                binding.libraryEmptyText.text = getString(R.string.library_empty_no_tracks)
                 binding.btnLibraryEmptyAction.visibility = View.VISIBLE
-                binding.btnLibraryEmptyAction.setText("Añadir carpeta SAF")
+                binding.btnLibraryEmptyAction.setText(getString(R.string.library_empty_add_saf))
                 binding.btnLibraryEmptyAction.setOnClickListener { navigator?.launchSafFolderPicker() }
             }
             else -> {
-                binding.libraryEmptyText.text = "No hay elementos en esta categoría."
+                binding.libraryEmptyText.text = getString(R.string.library_empty_category)
                 binding.btnLibraryEmptyAction.visibility = View.GONE
             }
         }
@@ -615,9 +807,12 @@ class LibraryFragment : Fragment() {
                         trackAdapter.glassTier = tier
                         groupAdapter.allowArtwork = spec.artworkAllowed
                         groupAdapter.glassTier = tier
+                        artistAlbumsAdapter.allowArtwork = spec.artworkAllowed
+                        artistAlbumsAdapter.glassTier = tier
 
                         binding.btnLibraryBack.glassTier = tier
                         binding.btnLibrarySearch.glassTier = tier
+                        binding.btnLibraryViewToggle.glassTier = tier
                         binding.btnLibrarySort.glassTier = tier
                         binding.btnLibraryMore.glassTier = tier
                         binding.libraryEmptyCard.glassTier = tier
@@ -636,6 +831,7 @@ class LibraryFragment : Fragment() {
                     viewModel.prefs.collect {
                         binding.btnLibraryBack.refreshPersonalization()
                         binding.btnLibrarySearch.refreshPersonalization()
+                        binding.btnLibraryViewToggle.refreshPersonalization()
                         binding.btnLibrarySort.refreshPersonalization()
                         binding.btnLibraryMore.refreshPersonalization()
                         binding.libraryEmptyCard.refreshPersonalization()
@@ -658,6 +854,8 @@ class LibraryFragment : Fragment() {
                 }
                 launch { viewModel.librarySourceFilter.collect { renderCurrentView() } }
                 launch { viewModel.librarySortOrder.collect { renderCurrentView() } }
+                launch { viewModel.libraryAlbumsGrid.collect { if (currentTab == Tab.ALBUMS) renderCurrentView() } }
+                launch { viewModel.libraryArtistsGrid.collect { if (currentTab == Tab.ARTISTS) renderCurrentView() } }
                 launch { viewModel.libraryQuery.collect { renderCurrentView() } }
                 launch {
                     viewModel.playbackState.collect { pb ->
@@ -677,7 +875,7 @@ class LibraryFragment : Fragment() {
                     }
                 }
                 launch { viewModel.artists.collect { if (currentTab == Tab.ARTISTS) renderCurrentView() } }
-                launch { viewModel.albums.collect { if (currentTab == Tab.ALBUMS) renderCurrentView() } }
+                launch { viewModel.albums.collect { if (currentTab == Tab.ALBUMS || drillDownArtistName != null) renderCurrentView() } }
                 launch { viewModel.folders.collect { if (currentTab == Tab.FOLDERS) renderCurrentView() } }
                 launch { viewModel.favoriteTracks.collect { if (currentTab == Tab.FAVORITES) renderCurrentView() } }
             }
@@ -685,6 +883,7 @@ class LibraryFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        saveCurrentScrollState()
         super.onDestroyView()
         currentIsGridLayout = null
         _binding = null
@@ -693,17 +892,26 @@ class LibraryFragment : Fragment() {
     companion object {
         private const val ARG_INITIAL_TAB = "initial_tab"
         private const val ARG_INITIAL_GROUP = "initial_group"
+        private const val ARG_INITIAL_ALBUM_ID = "initial_album_id"
+        private const val STATE_TAB = "state_library_tab"
+        private const val STATE_DRILL_TITLE = "state_library_drill_title"
+        private const val STATE_DRILL_ALBUM_ID = "state_library_drill_album_id"
         const val ARG_TAB_FOLDERS = "folders"
         const val ARG_TAB_FAVORITES = "favorites"
         const val ARG_TAB_ALBUMS = "albums"
         const val ARG_TAB_ARTISTS = "artists"
 
-        fun newInstance(initialTab: String? = null, initialGroup: String? = null): LibraryFragment {
+        fun newInstance(
+            initialTab: String? = null,
+            initialGroup: String? = null,
+            initialAlbumId: Long? = null
+        ): LibraryFragment {
             return LibraryFragment().apply {
-                if (initialTab != null || initialGroup != null) {
+                if (initialTab != null || initialGroup != null || initialAlbumId != null) {
                     arguments = Bundle().apply {
                         initialTab?.let { putString(ARG_INITIAL_TAB, it) }
                         initialGroup?.let { putString(ARG_INITIAL_GROUP, it) }
+                        initialAlbumId?.let { putLong(ARG_INITIAL_ALBUM_ID, it) }
                     }
                 }
             }

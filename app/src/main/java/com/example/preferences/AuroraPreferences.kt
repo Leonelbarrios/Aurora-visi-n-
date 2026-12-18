@@ -81,7 +81,12 @@ data class AuroraPrefsSnapshot(
     val videoResumePrompt: Boolean = true,
     val videoPipEnabled: Boolean = true,
     val videoSafFolderUris: Set<String> = emptySet(),
-    val lastVideoScanTimestampMs: Long = 0L
+    val lastVideoScanTimestampMs: Long = 0L,
+    // Phase 6.3: Library & Search local preferences
+    val librarySortOrder: String = "RECENT",
+    val libraryAlbumsGrid: Boolean = true,
+    val libraryArtistsGrid: Boolean = false,
+    val searchHistory: List<String> = emptyList()
 )
 
 class AuroraPreferences(private val context: Context) {
@@ -140,6 +145,11 @@ class AuroraPreferences(private val context: Context) {
         val VIDEO_SAF_FOLDERS = stringSetPreferencesKey("video_saf_folders")
         val LAST_VIDEO_SCAN_MS = longPreferencesKey("last_video_scan_ms")
         val VIDEO_QUEUE_SESSIONS = stringPreferencesKey("video_queue_sessions_json")
+
+        val LIBRARY_SORT_ORDER = stringPreferencesKey("library_sort_order")
+        val LIBRARY_ALBUMS_GRID = booleanPreferencesKey("library_albums_grid")
+        val LIBRARY_ARTISTS_GRID = booleanPreferencesKey("library_artists_grid")
+        val SEARCH_HISTORY_JSON = stringPreferencesKey("search_history_json")
     }
 
     private val defaultVisualQuality: VisualQuality by lazy {
@@ -219,7 +229,11 @@ class AuroraPreferences(private val context: Context) {
             videoResumePrompt = prefs[Keys.VIDEO_RESUME_PROMPT] ?: true,
             videoPipEnabled = prefs[Keys.VIDEO_PIP_ENABLED] ?: true,
             videoSafFolderUris = prefs[Keys.VIDEO_SAF_FOLDERS] ?: emptySet(),
-            lastVideoScanTimestampMs = prefs[Keys.LAST_VIDEO_SCAN_MS] ?: 0L
+            lastVideoScanTimestampMs = prefs[Keys.LAST_VIDEO_SCAN_MS] ?: 0L,
+            librarySortOrder = prefs[Keys.LIBRARY_SORT_ORDER] ?: "RECENT",
+            libraryAlbumsGrid = prefs[Keys.LIBRARY_ALBUMS_GRID] ?: true,
+            libraryArtistsGrid = prefs[Keys.LIBRARY_ARTISTS_GRID] ?: false,
+            searchHistory = parseSearchHistory(prefs[Keys.SEARCH_HISTORY_JSON])
         )
     }
 
@@ -551,6 +565,66 @@ class AuroraPreferences(private val context: Context) {
             }
             arr.put(obj)
         }
+        return arr.toString()
+    }
+
+    // --- Phase 6.3: Library & Search local preferences ---
+    suspend fun setLibrarySortOrder(orderName: String) {
+        editPrefs { it[Keys.LIBRARY_SORT_ORDER] = orderName }
+    }
+
+    suspend fun setLibraryAlbumsGrid(useGrid: Boolean) {
+        editPrefs { it[Keys.LIBRARY_ALBUMS_GRID] = useGrid }
+    }
+
+    suspend fun setLibraryArtistsGrid(useGrid: Boolean) {
+        editPrefs { it[Keys.LIBRARY_ARTISTS_GRID] = useGrid }
+    }
+
+    suspend fun addSearchHistory(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        editPrefs { prefs ->
+            val current = parseSearchHistory(prefs[Keys.SEARCH_HISTORY_JSON])
+            val updated = com.example.core.LocalSearchEngine.mergeSearchHistory(current, trimmed)
+            prefs[Keys.SEARCH_HISTORY_JSON] = encodeSearchHistory(updated)
+        }
+    }
+
+    suspend fun removeSearchHistoryItem(query: String) {
+        editPrefs { prefs ->
+            val current = parseSearchHistory(prefs[Keys.SEARCH_HISTORY_JSON])
+            val updated = com.example.core.LocalSearchEngine.removeFromSearchHistory(current, query)
+            if (updated.isEmpty()) {
+                prefs.remove(Keys.SEARCH_HISTORY_JSON)
+            } else {
+                prefs[Keys.SEARCH_HISTORY_JSON] = encodeSearchHistory(updated)
+            }
+        }
+    }
+
+    suspend fun clearSearchHistory() {
+        editPrefs { prefs ->
+            prefs.remove(Keys.SEARCH_HISTORY_JSON)
+        }
+    }
+
+    private fun parseSearchHistory(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until minOf(arr.length(), com.example.core.LocalSearchEngine.DEFAULT_MAX_HISTORY)) {
+                    val item = arr.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeSearchHistory(items: List<String>): String {
+        val arr = org.json.JSONArray()
+        items.take(com.example.core.LocalSearchEngine.DEFAULT_MAX_HISTORY).forEach { arr.put(it) }
         return arr.toString()
     }
 

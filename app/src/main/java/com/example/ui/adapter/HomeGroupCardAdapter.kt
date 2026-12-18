@@ -56,7 +56,7 @@ class HomeGroupCardAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: LibraryGroupItem, bindArtwork: Boolean) {
-            binding.root.glassTier = glassTier
+            (binding.root as? com.example.ui.glass.GlassCard)?.glassTier = glassTier
             binding.cardTitle.text = item.title
             binding.cardSubtitle.text = item.subtitle
 
