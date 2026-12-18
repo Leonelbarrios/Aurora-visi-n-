@@ -186,10 +186,10 @@ class SettingsFragment : Fragment() {
                         binding.chipSettingsSecGeneral.refreshPersonalization()
                         val glassPct = (prefs.glassSurfaceAlpha * 100).toInt().coerceIn(55, 100)
                         binding.summaryPersonalization.text =
-                            "${prefs.accentStyle.label} · ${prefs.backdropStyle.label} · Cristal $glassPct%"
+                            "${prefs.themePreset.label} · ${prefs.visualProfile.label} · Cristal $glassPct%"
 
                         val themeStr = when (prefs.themePreference) {
-                            ThemePreference.DARK -> "Oscuro"
+                            ThemePreference.DARK -> prefs.themePreset.label
                             ThemePreference.LIGHT -> "Claro"
                             ThemePreference.SYSTEM -> "Sistema"
                         }

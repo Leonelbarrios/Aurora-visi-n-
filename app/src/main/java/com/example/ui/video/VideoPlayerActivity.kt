@@ -266,14 +266,19 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(R.style.Theme_AuroraMusic)
+        app = application as AuroraApplication
+        val initialPrefs = app.preferences.getInitialSnapshotBlocking()
+        com.example.ui.common.AuroraThemeResolver.applyThemeToActivity(
+            activity = this,
+            themePreference = initialPrefs.themePreference,
+            themePreset = initialPrefs.themePreset,
+            accentStyle = initialPrefs.accentStyle
+        )
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        app = application as AuroraApplication
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         videoController = VideoPlayerController(
             context = this,
@@ -311,7 +316,6 @@ class VideoPlayerActivity : AppCompatActivity() {
             pendingRegrantTreeUri = savedInstanceState.getString(KEY_STATE_PENDING_REGRANT_TREE_URI)
         }
 
-        val initialPrefs = app.preferences.getInitialSnapshotBlocking()
         val initialFallback = extractVideoFromIntent(intent)
         val initialSavedLandscape = if (hasSavedState) restoredManualLandscape else null
         if (initialSavedLandscape != null) {

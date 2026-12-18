@@ -193,6 +193,26 @@ object AuroraArtworkPalette {
         usedFallback = true
     )
 
+    fun buildManualAccentPalette(
+        @ColorInt manualAccent: Int,
+        isLightTheme: Boolean,
+        @ColorInt canvasColor: Int,
+        @ColorInt textPrimaryColor: Int,
+        @ColorInt textSecondaryColor: Int
+    ): AuroraDynamicPalette {
+        val opaqueAccent = ColorUtils.setAlphaComponent(manualAccent, 0xFF)
+        return buildCheckedPalette(
+            dominantSeed = opaqueAccent,
+            secondarySeed = shiftHue(opaqueAccent, 32f),
+            accentSeed = opaqueAccent,
+            isLightTheme = isLightTheme,
+            canvasColor = ColorUtils.setAlphaComponent(canvasColor, 0xFF),
+            textPrimaryColor = ColorUtils.setAlphaComponent(textPrimaryColor, 0xFF),
+            textSecondaryColor = ColorUtils.setAlphaComponent(textSecondaryColor, 0xFF),
+            usedFallback = false
+        )
+    }
+
     private fun buildCheckedPalette(
         @ColorInt dominantSeed: Int,
         @ColorInt secondarySeed: Int,

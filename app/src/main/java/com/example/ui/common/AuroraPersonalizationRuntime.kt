@@ -13,9 +13,14 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.model.AuroraAccentStyle
 import com.example.domain.model.AuroraBackdropStyle
+import com.example.domain.model.AuroraControlStyle
 import com.example.domain.model.AuroraCornerStyle
+import com.example.domain.model.AuroraProgressStyle
 import com.example.domain.model.AuroraSplashStyle
+import com.example.domain.model.AuroraThemePreset
 import com.example.domain.model.AuroraUiDensity
+import com.example.domain.model.AuroraVisualProfile
+import com.example.domain.model.DynamicColorMode
 import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.gaming.AuroraEngineMode
 import com.example.preferences.AuroraPrefsSnapshot
@@ -32,6 +37,18 @@ object AuroraPersonalizationRuntime {
     @Volatile var artworkStyle: NowPlayingArtworkStyle = NowPlayingArtworkStyle.ROUNDED_CARD
     @Volatile var splashStyle: AuroraSplashStyle = AuroraSplashStyle.COSMIC_AURORA
     @Volatile var specularBordersEnabled: Boolean = true
+    @Volatile var themePreset: AuroraThemePreset = AuroraThemePreset.AURORA_DARK
+    @Volatile var dynamicColorMode: DynamicColorMode = DynamicColorMode.ARTWORK_DYNAMIC
+    @Volatile var manualAccentArgb: Int? = null
+    @Volatile var visualProfile: AuroraVisualProfile = AuroraVisualProfile.DEFAULT
+    @Volatile var decorativeIntensity: Float = 1.0f
+    @Volatile var animationsEnabledPref: Boolean = true
+    @Volatile var npShowSecondaryInfo: Boolean = true
+    @Volatile var npShowLyricsPreview: Boolean = true
+    @Volatile var npCompactLayout: Boolean = false
+    @Volatile var npProgressStyle: AuroraProgressStyle = AuroraProgressStyle.STANDARD
+    @Volatile var npControlStyle: AuroraControlStyle = AuroraControlStyle.FILLED
+    @Volatile var miniCompactMode: Boolean = false
     @Volatile var personalizationVersion: Int = 0
 
     fun syncFromPrefs(prefs: AuroraPrefsSnapshot) {
@@ -42,7 +59,19 @@ object AuroraPersonalizationRuntime {
             uiDensity != prefs.uiDensity ||
             artworkStyle != prefs.artworkStyle ||
             splashStyle != prefs.splashStyle ||
-            specularBordersEnabled != prefs.specularBordersEnabled
+            specularBordersEnabled != prefs.specularBordersEnabled ||
+            themePreset != prefs.themePreset ||
+            dynamicColorMode != prefs.dynamicColorMode ||
+            manualAccentArgb != prefs.manualAccentArgb ||
+            visualProfile != prefs.visualProfile ||
+            decorativeIntensity != prefs.decorativeIntensity ||
+            animationsEnabledPref != prefs.animationsEnabledPref ||
+            npShowSecondaryInfo != prefs.npShowSecondaryInfo ||
+            npShowLyricsPreview != prefs.npShowLyricsPreview ||
+            npCompactLayout != prefs.npCompactLayout ||
+            npProgressStyle != prefs.npProgressStyle ||
+            npControlStyle != prefs.npControlStyle ||
+            miniCompactMode != prefs.miniCompactMode
         accentStyle = prefs.accentStyle
         backdropStyle = prefs.backdropStyle
         glassSurfaceAlpha = prefs.glassSurfaceAlpha
@@ -51,10 +80,25 @@ object AuroraPersonalizationRuntime {
         artworkStyle = prefs.artworkStyle
         splashStyle = prefs.splashStyle
         specularBordersEnabled = prefs.specularBordersEnabled
+        themePreset = prefs.themePreset
+        dynamicColorMode = prefs.dynamicColorMode
+        manualAccentArgb = prefs.manualAccentArgb
+        visualProfile = prefs.visualProfile
+        decorativeIntensity = prefs.decorativeIntensity
+        animationsEnabledPref = prefs.animationsEnabledPref
+        npShowSecondaryInfo = prefs.npShowSecondaryInfo
+        npShowLyricsPreview = prefs.npShowLyricsPreview
+        npCompactLayout = prefs.npCompactLayout
+        npProgressStyle = prefs.npProgressStyle
+        npControlStyle = prefs.npControlStyle
+        miniCompactMode = prefs.miniCompactMode
         if (changed) {
             personalizationVersion++
         }
     }
+
+    fun effectiveAnimationsEnabled(context: Context, engineAllows: Boolean): Boolean =
+        engineAllows && animationsEnabledPref && areSystemAnimatorsEnabled(context)
 
     fun densityScale(): Float = when (uiDensity) {
         AuroraUiDensity.COMPACT -> 0.80f

@@ -591,10 +591,15 @@ class NowPlayingFragment : Fragment() {
 
                 launch {
                     viewModel.prefs.collect { prefs ->
+                        val spec = viewModel.engineSpec.value
+                        applyPlayerCustomizationPrefs(prefs, spec)
                         applyArtworkStyleAndSpin(
                             style = prefs.artworkStyle,
                             isPlaying = viewModel.playbackState.value.isPlaying,
-                            animationsEnabled = viewModel.engineSpec.value.animationsEnabled && !isHidden
+                            animationsEnabled = AuroraPersonalizationRuntime.effectiveAnimationsEnabled(
+                                requireContext(),
+                                spec.animationsEnabled
+                            ) && !isHidden
                         )
                         binding.btnNpClose.refreshPersonalization()
                         binding.btnNpMore.refreshPersonalization()
@@ -607,12 +612,41 @@ class NowPlayingFragment : Fragment() {
                         binding.btnNpAudio.refreshPersonalization()
                         binding.btnNpLyrics.refreshPersonalization()
                         binding.btnNpQueue.refreshPersonalization()
-                        if (!viewModel.engineSpec.value.dynamicArtworkColors || lastLoadedArtKey == null) {
+                        updateLyricsPreview(viewModel.playbackState.value.positionMs)
+                        val allowDynamicNow = spec.dynamicArtworkColors &&
+                            spec.artworkAllowed &&
+                            prefs.dynamicColorMode != com.example.domain.model.DynamicColorMode.DISABLED &&
+                            prefs.dynamicColorMode != com.example.domain.model.DynamicColorMode.THEME_ACCENT
+                        if (!allowDynamicNow || lastLoadedArtKey == null) {
                             AuroraPersonalizationRuntime.applyBackdrop(
                                 binding.nowPlayingRoot,
-                                viewModel.engineSpec.value.mode,
+                                spec.mode,
                                 prefs.backdropStyle
                             )
+                        }
+                        val current = viewModel.playbackState.value.currentTrack
+                        if (prefs.dynamicColorMode == com.example.domain.model.DynamicColorMode.MANUAL_ACCENT &&
+                            spec.mode != AuroraEngineMode.GAMING_EXTREME
+                        ) {
+                            val manual = prefs.manualAccentArgb
+                            if (manual != null) {
+                                val ctx = requireContext()
+                                val canvas = AuroraThemeColors.resolve(ctx, R.attr.auroraColorCanvas, R.color.aurora_obsidian)
+                                val textPrimary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+                                val textSecondary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+                                val pal = AuroraArtworkPalette.buildManualAccentPalette(
+                                    manualAccent = manual,
+                                    isLightTheme = ColorUtils.calculateLuminance(canvas) > 0.5,
+                                    canvasColor = canvas,
+                                    textPrimaryColor = textPrimary,
+                                    textSecondaryColor = textSecondary
+                                )
+                                applyDynamicPaletteChrome(pal, animate = false)
+                            }
+                        } else if (current != null && spec.dynamicArtworkColors &&
+                            prefs.dynamicColorMode == com.example.domain.model.DynamicColorMode.ARTWORK_DYNAMIC
+                        ) {
+                            updateArtworkAndAccent(current.contentUri, current.artworkUri)
                         }
                     }
                 }
@@ -726,11 +760,75 @@ class NowPlayingFragment : Fragment() {
         }
     }
 
+    private fun applyPlayerCustomizationPrefs(
+        prefs: com.example.preferences.AuroraPrefsSnapshot,
+        spec: com.example.gaming.GamingEngineSpec
+    ) {
+        if (_binding == null) return
+        val isExtreme = spec.mode == AuroraEngineMode.GAMING_EXTREME
+
+        // Secondary info visibility (album / format / speed / status chips)
+        val showSecondary = prefs.npShowSecondaryInfo && !isExtreme
+        binding.npHeaderPills.visibility = if (showSecondary) View.VISIBLE else View.GONE
+        binding.npPlaybackStatus.visibility = if (showSecondary) View.VISIBLE else View.GONE
+
+        // Compact vs expanded Now Playing hero dimensions
+        val frameDp = if (prefs.npCompactLayout) 208 else 264
+        val artDp = if (prefs.npCompactLayout) 188 else 240
+        val density = resources.displayMetrics.density
+        val frameLp = binding.npArtworkFrame.layoutParams
+        val targetFramePx = (frameDp * density).toInt()
+        if (frameLp != null && (frameLp.width != targetFramePx || frameLp.height != targetFramePx)) {
+            frameLp.width = targetFramePx
+            frameLp.height = targetFramePx
+            binding.npArtworkFrame.layoutParams = frameLp
+        }
+        val artLp = binding.npArtwork.layoutParams
+        val targetArtPx = (artDp * density).toInt()
+        if (artLp != null && (artLp.width != targetArtPx || artLp.height != targetArtPx)) {
+            artLp.width = targetArtPx
+            artLp.height = targetArtPx
+            binding.npArtwork.layoutParams = artLp
+        }
+
+        // Decorative aura intensity
+        binding.npArtworkAura.alpha = if (isExtreme) 0f else prefs.decorativeIntensity.coerceIn(0f, 1f)
+
+        // Progress indicator style
+        binding.npSeekbar.scaleY = when (prefs.npProgressStyle) {
+            com.example.domain.model.AuroraProgressStyle.THIN -> 0.72f
+            com.example.domain.model.AuroraProgressStyle.STANDARD -> 1.0f
+            com.example.domain.model.AuroraProgressStyle.CAPSULE -> 1.55f
+        }
+
+        // Play/Pause control style
+        val ctx = requireContext()
+        val accent = activePalette?.accentColor ?: AuroraThemeColors.resolve(
+            ctx, R.attr.auroraColorAccent, R.color.aurora_ice_cyan
+        )
+        val surface = activePalette?.controlSurfaceColor ?: AuroraThemeColors.resolve(
+            ctx, androidx.appcompat.R.attr.colorPrimary, R.color.aurora_electric_blue
+        )
+        val onSurface = activePalette?.onControlColor ?: androidx.core.content.ContextCompat.getColor(
+            ctx, R.color.aurora_soft_white
+        )
+        val (bg, tint) = com.example.ui.common.AuroraThemeResolver.buildControlDrawable(
+            context = ctx,
+            controlStyle = prefs.npControlStyle,
+            surfaceColor = surface,
+            accentColor = accent,
+            onSurfaceColor = onSurface
+        )
+        binding.btnNpPlayPause.background = bg
+        binding.btnNpPlayPause.imageTintList = ColorStateList.valueOf(tint)
+    }
+
     private fun updateLyricsPreview(positionMs: Long) {
         if (_binding == null) return
         val doc = viewModel.currentLyrics.value
         val spec = viewModel.engineSpec.value
-        if (isHidden || doc.isEmpty || spec.mode == AuroraEngineMode.GAMING_EXTREME) {
+        val showPref = viewModel.prefs.value.npShowLyricsPreview
+        if (isHidden || !showPref || doc.isEmpty || spec.mode == AuroraEngineMode.GAMING_EXTREME) {
             binding.npLyricsPreviewRow.visibility = View.GONE
             return
         }
@@ -997,7 +1095,10 @@ class NowPlayingFragment : Fragment() {
                 binding.npArtwork.scaleType = ImageView.ScaleType.CENTER_CROP
                 binding.npArtwork.setImageBitmap(bitmap)
 
-                if (spec.dynamicArtworkColors) {
+                val colorMode = viewModel.prefs.value.dynamicColorMode
+                if (spec.dynamicArtworkColors &&
+                    colorMode == com.example.domain.model.DynamicColorMode.ARTWORK_DYNAMIC
+                ) {
                     val palette = computeDynamicPalette(
                         bitmap = bitmap,
                         paletteKey = artworkUri ?: trackUri
@@ -1005,8 +1106,31 @@ class NowPlayingFragment : Fragment() {
                     if (_binding != null && lastLoadedArtKey == key) {
                         applyDynamicPaletteChrome(
                             palette = palette,
-                            animate = spec.animationsEnabled && !isHidden
+                            animate = AuroraPersonalizationRuntime.effectiveAnimationsEnabled(
+                                requireContext(),
+                                spec.animationsEnabled
+                            ) && !isHidden
                         )
+                    }
+                } else if (colorMode == com.example.domain.model.DynamicColorMode.MANUAL_ACCENT &&
+                    spec.mode != AuroraEngineMode.GAMING_EXTREME
+                ) {
+                    val manual = viewModel.prefs.value.manualAccentArgb
+                    if (manual != null) {
+                        val ctx = requireContext()
+                        val canvas = AuroraThemeColors.resolve(ctx, R.attr.auroraColorCanvas, R.color.aurora_obsidian)
+                        val textPrimary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+                        val textSecondary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+                        val palette = AuroraArtworkPalette.buildManualAccentPalette(
+                            manualAccent = manual,
+                            isLightTheme = ColorUtils.calculateLuminance(canvas) > 0.5,
+                            canvasColor = canvas,
+                            textPrimaryColor = textPrimary,
+                            textSecondaryColor = textSecondary
+                        )
+                        applyDynamicPaletteChrome(palette = palette, animate = false)
+                    } else {
+                        resetDynamicThemeChrome(animate = false)
                     }
                 } else {
                     resetDynamicThemeChrome(animate = false)
@@ -1117,19 +1241,20 @@ class NowPlayingFragment : Fragment() {
             applyDefaultArtworkAura(accentCol)
             b.npSeekbar.applyDynamicTint(accentColor = accentCol)
 
-            val oval = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(controlCol)
-                val strokeW = (1f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
-                setStroke(strokeW, specStroke)
-            }
-            val ripple = RippleDrawable(
-                ColorStateList.valueOf(ColorUtils.setAlphaComponent(onControlCol, 0x3A)),
-                oval,
-                null
+            val (controlBg, controlTint) = com.example.ui.common.AuroraThemeResolver.buildControlDrawable(
+                context = ctx,
+                controlStyle = viewModel.prefs.value.npControlStyle,
+                surfaceColor = controlCol,
+                accentColor = accentCol,
+                onSurfaceColor = onControlCol
             )
-            b.btnNpPlayPause.background = ripple
-            b.btnNpPlayPause.imageTintList = ColorStateList.valueOf(onControlCol)
+            b.btnNpPlayPause.background = controlBg
+            b.btnNpPlayPause.imageTintList = ColorStateList.valueOf(controlTint)
+            b.npArtworkAura.alpha = if (viewModel.engineSpec.value.mode == AuroraEngineMode.GAMING_EXTREME) {
+                0f
+            } else {
+                viewModel.prefs.value.decorativeIntensity.coerceIn(0f, 1f)
+            }
 
             val pb = viewModel.playbackState.value
             if (pb.shuffleEnabled) b.btnNpShuffle.setColorFilter(accentCol)
@@ -1199,8 +1324,7 @@ class NowPlayingFragment : Fragment() {
 
         val shouldSpin = style == NowPlayingArtworkStyle.VINYL_DISC &&
             isPlaying &&
-            animationsEnabled &&
-            AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(requireContext())
+            AuroraPersonalizationRuntime.effectiveAnimationsEnabled(requireContext(), animationsEnabled)
         if (shouldSpin) {
             val anim = vinylSpinAnimator ?: ObjectAnimator.ofFloat(binding.npArtwork, View.ROTATION, 0f, 360f).apply {
                 duration = 14_000L

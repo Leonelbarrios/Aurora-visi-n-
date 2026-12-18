@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
 
     private var currentTab: TopTab = TopTab.HOME
     private var appliedTheme: ThemePreference? = null
+    private var appliedThemePreset: com.example.domain.model.AuroraThemePreset? = null
     private var appliedAccent: AuroraAccentStyle? = null
     private var sysBarsTop: Int = 0
     private var sysBarsBottom: Int = 0
@@ -161,13 +162,15 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         val initialPrefs = viewModel.prefs.value
         AuroraPersonalizationRuntime.syncFromPrefs(initialPrefs)
         appliedTheme = initialPrefs.themePreference
+        appliedThemePreset = initialPrefs.themePreset
         appliedAccent = initialPrefs.accentStyle
-        val styleRes = resolveStyleForTheme(initialPrefs.themePreference)
-        setTheme(styleRes)
-        val isLightTheme = styleRes == R.style.Theme_AuroraMusic_Light
-        resolveAccentOverlay(initialPrefs.accentStyle, isLightTheme)?.let {
-            theme.applyStyle(it, true)
-        }
+        val styleRes = com.example.ui.common.AuroraThemeResolver.applyThemeToActivity(
+            activity = this,
+            themePreference = initialPrefs.themePreference,
+            themePreset = initialPrefs.themePreset,
+            accentStyle = initialPrefs.accentStyle
+        )
+        val isLightTheme = com.example.ui.common.AuroraThemeResolver.isLightStyle(styleRes)
 
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -622,6 +625,15 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
             } else {
                 View.GONE
             }
+        val compactMini = prefs.miniCompactMode
+        val padV = ArtworkBinder.dp(this, if (compactMini) 5 else 8)
+        binding.miniPlayerCard.setPadding(
+            binding.miniPlayerCard.paddingLeft,
+            padV,
+            binding.miniPlayerCard.paddingRight,
+            padV
+        )
+        binding.miniArtist.visibility = if (compactMini) View.GONE else View.VISIBLE
 
         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
         binding.glassNavBar.glassTier = tier
@@ -638,14 +650,26 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                     viewModel.prefs.collect { prefs ->
                         AuroraPersonalizationRuntime.syncFromPrefs(prefs)
                         val themeChanged = appliedTheme != null && appliedTheme != prefs.themePreference
+                        val presetChanged = appliedThemePreset != null && appliedThemePreset != prefs.themePreset
                         val accentChanged = appliedAccent != null && appliedAccent != prefs.accentStyle
-                        if (themeChanged || accentChanged) {
+                        if (themeChanged || presetChanged || accentChanged) {
                             appliedTheme = prefs.themePreference
+                            appliedThemePreset = prefs.themePreset
                             appliedAccent = prefs.accentStyle
                             recreate()
                             return@collect
                         }
                         applyVisualChrome(prefs, viewModel.engineSpec.value)
+                        val track = viewModel.playbackState.value.currentTrack
+                        if (track != null) {
+                            updateMiniDynamicAccent(
+                                trackUri = track.contentUri,
+                                artworkUri = track.artworkUri,
+                                allowDynamic = viewModel.engineSpec.value.dynamicArtworkColors &&
+                                    prefs.miniArtworkVisible &&
+                                    viewModel.engineSpec.value.artworkAllowed
+                            )
+                        }
                     }
                 }
 
@@ -682,8 +706,8 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                             if (lastMiniRenderKey != renderKey) {
                                 lastMiniRenderKey = renderKey
                                 val trackChanged = lastMiniTrackUri != null && lastMiniTrackUri != track.contentUri
-                                if (trackChanged && spec.animationsEnabled &&
-                                    AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(this@MainActivity)
+                                if (trackChanged &&
+                                    AuroraPersonalizationRuntime.effectiveAnimationsEnabled(this@MainActivity, spec.animationsEnabled)
                                 ) {
                                     animateMiniTrackSwap()
                                 }
@@ -1048,9 +1072,37 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     }
 
     private fun updateMiniDynamicAccent(trackUri: String, artworkUri: String?, allowDynamic: Boolean) {
-        if (!allowDynamic) {
+        val prefs = viewModel.prefs.value
+        val colorMode = prefs.dynamicColorMode
+        if (!allowDynamic ||
+            colorMode == com.example.domain.model.DynamicColorMode.DISABLED ||
+            colorMode == com.example.domain.model.DynamicColorMode.THEME_ACCENT
+        ) {
             lastMiniPaletteKey = null
             resetMiniDynamicAccent()
+            return
+        }
+        if (colorMode == com.example.domain.model.DynamicColorMode.MANUAL_ACCENT) {
+            val manual = prefs.manualAccentArgb
+            if (manual == null) {
+                lastMiniPaletteKey = null
+                resetMiniDynamicAccent()
+                return
+            }
+            val palKey = "manual|$manual"
+            if (lastMiniPaletteKey == palKey) return
+            lastMiniPaletteKey = palKey
+            val canvas = AuroraThemeColors.resolve(this, R.attr.auroraColorCanvas, R.color.aurora_obsidian)
+            val textPrimary = AuroraThemeColors.resolve(this, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+            val textSecondary = AuroraThemeColors.resolve(this, R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+            val palette = com.example.ui.common.AuroraArtworkPalette.buildManualAccentPalette(
+                manualAccent = manual,
+                isLightTheme = ColorUtils.calculateLuminance(canvas) > 0.5,
+                canvasColor = canvas,
+                textPrimaryColor = textPrimary,
+                textSecondaryColor = textSecondary
+            )
+            applyMiniPalette(palette)
             return
         }
         val palKey = "$trackUri|$artworkUri"
@@ -1083,19 +1135,23 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
             if (palette.usedFallback) {
                 resetMiniDynamicAccent()
             } else {
-                binding.miniProgress.progressTintList = ColorStateList.valueOf(palette.progressColor)
-                val oval = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(palette.controlSurfaceColor)
-                }
-                binding.miniPlayPause.background = RippleDrawable(
-                    ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.onControlColor, 0x3A)),
-                    oval,
-                    null
-                )
-                binding.miniPlayPause.imageTintList = ColorStateList.valueOf(palette.onControlColor)
+                applyMiniPalette(palette)
             }
         }
+    }
+
+    private fun applyMiniPalette(palette: com.example.ui.common.AuroraDynamicPalette) {
+        binding.miniProgress.progressTintList = ColorStateList.valueOf(palette.progressColor)
+        val oval = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(palette.controlSurfaceColor)
+        }
+        binding.miniPlayPause.background = RippleDrawable(
+            ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.onControlColor, 0x3A)),
+            oval,
+            null
+        )
+        binding.miniPlayPause.imageTintList = ColorStateList.valueOf(palette.onControlColor)
     }
 
     private fun resetMiniDynamicAccent() {

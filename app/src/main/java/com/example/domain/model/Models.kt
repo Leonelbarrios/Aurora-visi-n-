@@ -107,6 +107,47 @@ enum class AuroraSplashStyle(val label: String) {
     INSTANT("Instantáneo")
 }
 
+// Phase 6.5: Advanced Themes, Dynamic Color Modes, Visual Profiles & Player Customization
+enum class AuroraThemePreset(val label: String, val isLight: Boolean) {
+    AURORA_DARK("AURORA Dark", false),
+    AURORA_LIGHT("AURORA Light", true),
+    MIDNIGHT("Midnight", false),
+    AMOLED_BLACK("AMOLED Black", false),
+    OCEAN("Ocean", false),
+    VIOLET("Violet", false),
+    EMERALD("Emerald", false),
+    SUNSET("Sunset", false)
+}
+
+enum class DynamicColorMode(val label: String) {
+    ARTWORK_DYNAMIC("Carátula"),
+    MANUAL_ACCENT("Manual"),
+    THEME_ACCENT("Del tema"),
+    DISABLED("Desactivado")
+}
+
+enum class AuroraVisualProfile(val label: String) {
+    DEFAULT("Default"),
+    MINIMAL("Minimal"),
+    IMMERSIVE("Immersive"),
+    AMOLED("AMOLED"),
+    DYNAMIC("Dynamic"),
+    GAMING("Gaming"),
+    CUSTOM("Personalizado")
+}
+
+enum class AuroraProgressStyle(val label: String) {
+    STANDARD("Estándar"),
+    THIN("Fina"),
+    CAPSULE("Cápsula")
+}
+
+enum class AuroraControlStyle(val label: String) {
+    FILLED("Relleno"),
+    OUTLINED("Contorno"),
+    MINIMAL("Minimal")
+}
+
 enum class InterruptionPolicy {
     PAUSE_AND_RESUME,
     DUCK_VOLUME,

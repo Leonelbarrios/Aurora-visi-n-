@@ -86,6 +86,11 @@ class AuroraPlaybackService : MediaSessionService() {
         const val CMD_TOGGLE_FAVORITE = "aurora.cmd.TOGGLE_FAVORITE"
         const val CMD_TOGGLE_GAMING = "aurora.cmd.TOGGLE_GAMING"
         const val CMD_STOP_PLAYBACK = "aurora.cmd.STOP_PLAYBACK"
+
+        @Volatile
+        private var activeInstanceRef: java.lang.ref.WeakReference<AuroraPlaybackService>? = null
+
+        fun getActiveInstance(): AuroraPlaybackService? = activeInstanceRef?.get()
     }
 
     private val stereoBalanceProcessor = StereoBalanceAudioProcessor()
@@ -187,6 +192,7 @@ class AuroraPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstanceRef = java.lang.ref.WeakReference(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         ensureNotificationChannel()
 
@@ -293,6 +299,7 @@ class AuroraPlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 refreshNotificationActions(app)
                 persistCurrentPlaybackAsync(app, player)
+                pushWidgetUpdateAsync(app, isConnected = true, isStopped = false)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -305,6 +312,7 @@ class AuroraPlaybackService : MediaSessionService() {
                     periodicPersistJob = null
                     persistCurrentPlaybackAsync(app, player)
                 }
+                pushWidgetUpdateAsync(app, isConnected = true, isStopped = false)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -446,6 +454,16 @@ class AuroraPlaybackService : MediaSessionService() {
                         cachedFallbackAccent = null
                     }
                     refreshNotificationActions(app, forceNotificationRebuild = true)
+                    pushWidgetUpdateAsync(app, isConnected = true, isStopped = exoPlayer?.mediaItemCount == 0)
+                }
+        }
+        serviceScope.launch {
+            app.preferences.prefsFlow
+                .map { Triple(it.themePreset, it.widgetsShowArtwork, it.widgetsCompactProgress) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    pushWidgetUpdateAsync(app, isConnected = true, isStopped = exoPlayer?.mediaItemCount == 0)
                 }
         }
     }
@@ -930,8 +948,134 @@ class AuroraPlaybackService : MediaSessionService() {
         }
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        if (action == com.example.widget.AuroraWidgetDispatcher.ACTION_PLAY_PAUSE ||
+            action == com.example.widget.AuroraWidgetDispatcher.ACTION_PREV ||
+            action == com.example.widget.AuroraWidgetDispatcher.ACTION_NEXT
+        ) {
+            handleWidgetCommand(action)
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    fun handleWidgetCommand(action: String) {
+        val app = application as AuroraApplication
+        val player = exoPlayer ?: return
+        when (action) {
+            com.example.widget.AuroraWidgetDispatcher.ACTION_PLAY_PAUSE -> {
+                if (player.isPlaying) {
+                    player.pause()
+                } else if (player.mediaItemCount > 0) {
+                    if (requestAudioFocus()) {
+                        app.mediaCoordinator.onMusicPlaybackStarting()
+                        player.prepare()
+                        player.play()
+                    }
+                } else {
+                    // Cold-start widget tap: restore last track from DataStore if available
+                    serviceScope.launch(Dispatchers.IO) {
+                        val snap = app.preferences.getSnapshot()
+                        val lastUri = snap.lastTrackUri
+                        if (!lastUri.isNullOrBlank()) {
+                            val meta = MediaMetadata.Builder()
+                                .setTitle(snap.lastTrackTitle)
+                                .setArtist(snap.lastTrackArtist)
+                                .setAlbumTitle(snap.lastTrackAlbum)
+                                .build()
+                            val item = MediaItem.Builder()
+                                .setMediaId(lastUri)
+                                .setUri(lastUri)
+                                .setMediaMetadata(meta)
+                                .build()
+                            serviceScope.launch(Dispatchers.Main.immediate) {
+                                player.setMediaItem(item, snap.lastPositionMs.coerceAtLeast(0L))
+                                player.prepare()
+                                if (requestAudioFocus()) {
+                                    app.mediaCoordinator.onMusicPlaybackStarting()
+                                    player.play()
+                                }
+                            }
+                        } else {
+                            pushWidgetUpdateAsync(app, isConnected = false, isStopped = true)
+                        }
+                    }
+                }
+            }
+            com.example.widget.AuroraWidgetDispatcher.ACTION_NEXT -> {
+                if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                }
+            }
+            com.example.widget.AuroraWidgetDispatcher.ACTION_PREV -> {
+                if (player.currentPosition > 3_000L) {
+                    player.seekTo(0L)
+                } else if (player.hasPreviousMediaItem()) {
+                    player.seekToPreviousMediaItem()
+                    player.prepare()
+                }
+            }
+        }
+        pushWidgetUpdateAsync(app, isConnected = true, isStopped = player.mediaItemCount == 0)
+    }
+
+    private fun pushWidgetUpdateAsync(
+        app: AuroraApplication,
+        isConnected: Boolean,
+        isStopped: Boolean
+    ) {
+        if (!com.example.widget.AuroraWidgetDispatcher.hasAnyWidgets(this)) return
+        val player = exoPlayer
+        val item = player?.currentMediaItem
+        val meta = item?.mediaMetadata
+        val isPlaying = player?.isPlaying == true
+        val posMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        val durMs = player?.duration?.takeIf { it > 0L } ?: 0L
+        val trackUri = item?.mediaId
+        val artUri = meta?.artworkUri?.toString()
+        val isExtreme = app.gamingEngine.engineSpec.value.mode == AuroraEngineMode.GAMING_EXTREME
+
+        serviceScope.launch {
+            val snap = app.preferences.getSnapshot()
+            val state = com.example.widget.AuroraWidgetState(
+                trackUri = trackUri ?: snap.lastTrackUri,
+                title = meta?.title?.toString() ?: snap.lastTrackTitle,
+                artist = meta?.artist?.toString() ?: snap.lastTrackArtist,
+                album = meta?.albumTitle?.toString() ?: snap.lastTrackAlbum,
+                artworkUri = artUri ?: snap.lastTrackArtworkUri,
+                isPlaying = isPlaying,
+                positionMs = posMs,
+                durationMs = durMs,
+                isSessionConnected = isConnected,
+                isStopped = isStopped || (trackUri == null && snap.lastTrackUri == null),
+                showArtwork = snap.widgetsShowArtwork,
+                showProgress = snap.widgetsCompactProgress,
+                isGamingExtreme = isExtreme,
+                themePreset = snap.themePreset
+            )
+            val artBmp = if (state.showArtwork && !isExtreme && !state.trackUri.isNullOrBlank()) {
+                app.artworkCache.peekCachedBitmap(state.trackUri, state.artworkUri)
+                    ?: app.artworkCache.loadThumbnail(
+                        trackUri = state.trackUri,
+                        albumArtUri = state.artworkUri,
+                        targetPx = com.example.widget.AuroraWidgetState.MAX_WIDGET_ARTWORK_PX
+                    )
+            } else {
+                null
+            }
+            com.example.widget.AuroraWidgetDispatcher.pushState(this@AuroraPlaybackService, state, artBmp)
+        }
+    }
+
     override fun onDestroy() {
         val app = application as AuroraApplication
+        activeInstanceRef = null
+        val disconnectedState = com.example.widget.AuroraWidgetDispatcher.getLastKnownState().copy(
+            isPlaying = false,
+            isSessionConnected = false
+        )
+        com.example.widget.AuroraWidgetDispatcher.pushState(this, disconnectedState, null)
         delayedStopJob?.cancel()
         periodicPersistJob?.cancel()
         periodicPersistJob = null

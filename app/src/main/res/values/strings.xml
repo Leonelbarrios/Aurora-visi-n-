@@ -193,4 +193,41 @@
     <string name="eq_feedback_deleted">Perfil eliminado</string>
     <string name="eq_feedback_restored">Configuración anterior restaurada</string>
     <string name="eq_feedback_invalid_name">Escribe un nombre válido</string>
+
+    <!-- Phase 6.5: Widgets & Personalization Studio -->
+    <string name="widget_4x1_label">AURORA Reproductor (4×1)</string>
+    <string name="widget_4x2_label">AURORA Reproductor (4×2)</string>
+    <string name="widget_4x1_description">Widget compacto con carátula, título, artista y controles reales de reproducción.</string>
+    <string name="widget_4x2_description">Widget ampliado con carátula, álbum, progreso por eventos y controles reales.</string>
+    <string name="widget_brand_label">AURORA</string>
+    <string name="widget_brand_gaming">AURORA · GAMING</string>
+    <string name="widget_idle_title">Sin reproducción activa</string>
+    <string name="widget_idle_subtitle">Toca para abrir AURORA</string>
+    <string name="widget_cd_open_app">Abrir reproducción en AURORA</string>
+
+    <string name="pers_section_visual_profiles">PERFILES VISUALES (INDEPENDIENTES DEL EQ)</string>
+    <string name="pers_section_themes">TEMAS COMPLETOS</string>
+    <string name="pers_section_dynamic_color">COLOR DINÁMICO DE CARÁTULA</string>
+    <string name="pers_section_player_custom">PERSONALIZACIÓN DEL REPRODUCTOR</string>
+    <string name="pers_section_widgets">WIDGETS DE INICIO (4×1 / 4×2)</string>
+    <string name="pers_dynamic_mode_artwork">Carátula</string>
+    <string name="pers_dynamic_mode_manual">Manual</string>
+    <string name="pers_dynamic_mode_theme">Del tema</string>
+    <string name="pers_dynamic_mode_disabled">Desactivado</string>
+    <string name="pers_manual_swatch_hint">Color de acento manual</string>
+    <string name="pers_np_progress_label">Indicador de progreso</string>
+    <string name="pers_np_control_label">Estilo de botón principal</string>
+    <string name="pers_decorative_intensity">Intensidad decorativa</string>
+    <string name="pers_switch_animations">Animaciones y transiciones</string>
+    <string name="pers_switch_np_secondary">Mostrar información secundaria</string>
+    <string name="pers_switch_np_lyrics_preview">Mostrar vista previa de letras</string>
+    <string name="pers_switch_np_compact">Now Playing compacto</string>
+    <string name="pers_switch_mini_compact">MiniPlayer compacto</string>
+    <string name="pers_switch_widget_artwork">Carátula en widgets (≤144px RGB_565)</string>
+    <string name="pers_switch_widget_progress">Progreso en widget 4×2 (por eventos)</string>
+    <string name="pers_widget_refresh">Actualizar widgets</string>
+    <string name="pers_widget_status_none">Sin widgets añadidos aún. Añádelos desde el lanzador de Android.</string>
+    <string name="pers_widget_status_count">%1$d widget(s) activo(s) en la pantalla de inicio</string>
+    <string name="pers_widget_refreshed">Widgets actualizados</string>
+    <string name="pers_gaming_note">Nota: el perfil visual Gaming no modifica el ecualizador ni el audio. Gaming Extreme desactiva efectos y carátulas automáticamente.</string>
 </resources>

@@ -143,6 +143,155 @@
         <item name="auroraColorBorderSelected">@color/aurora_border_selected_gold</item>
     </style>
 
+    <!-- Phase 6.5 Complete Theme Presets -->
+    <style name="Theme.AuroraMusic.Midnight" parent="Theme.AuroraMusic">
+        <item name="colorPrimary">@color/aurora_midnight_primary</item>
+        <item name="colorSecondary">@color/aurora_violet</item>
+        <item name="android:windowBackground">@color/aurora_midnight_canvas</item>
+        <item name="android:colorBackground">@color/aurora_midnight_canvas</item>
+        <item name="colorSurface">@color/aurora_midnight_surface</item>
+        <item name="auroraColorCanvas">@color/aurora_midnight_canvas</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_midnight_canvas_secondary</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_midnight_glow_top</item>
+        <item name="auroraColorCanvasGlowMid">@color/aurora_midnight_glow_mid</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_midnight_surface_bottom</item>
+        <item name="auroraColorCard">@color/aurora_midnight_surface</item>
+        <item name="auroraColorCardBottom">@color/aurora_midnight_surface_bottom</item>
+        <item name="auroraColorCardNav">@color/aurora_midnight_nav</item>
+        <item name="auroraColorCardNavBottom">@color/aurora_midnight_nav_bottom</item>
+        <item name="auroraColorCardElevated">@color/aurora_midnight_elevated</item>
+        <item name="auroraColorCardSelected">@color/aurora_midnight_selected</item>
+        <item name="auroraColorCardBalanced">@color/aurora_midnight_surface_bottom</item>
+        <item name="auroraColorCardSolid">@color/aurora_midnight_surface</item>
+        <item name="auroraColorTextSecondary">@color/aurora_midnight_text_secondary</item>
+        <item name="auroraColorAccent">@color/aurora_midnight_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_midnight_border_selected</item>
+        <item name="auroraColorSheet">@color/aurora_midnight_surface</item>
+    </style>
+
+    <style name="Theme.AuroraMusic.Amoled" parent="Theme.AuroraMusic">
+        <item name="android:windowBackground">@color/aurora_amoled_canvas</item>
+        <item name="android:colorBackground">@color/aurora_amoled_canvas</item>
+        <item name="colorSurface">@color/aurora_amoled_surface</item>
+        <item name="auroraColorCanvas">@color/aurora_amoled_canvas</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_amoled_canvas_secondary</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_amoled_canvas</item>
+        <item name="auroraColorCanvasGlowMid">@color/aurora_amoled_canvas</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_amoled_surface</item>
+        <item name="auroraColorCard">@color/aurora_amoled_surface</item>
+        <item name="auroraColorCardBottom">@color/aurora_amoled_canvas_secondary</item>
+        <item name="auroraColorCardNav">@color/aurora_amoled_surface</item>
+        <item name="auroraColorCardNavBottom">@color/aurora_amoled_canvas</item>
+        <item name="auroraColorCardElevated">@color/aurora_amoled_elevated</item>
+        <item name="auroraColorCardSelected">@color/aurora_amoled_selected</item>
+        <item name="auroraColorCardBalanced">@color/aurora_amoled_surface</item>
+        <item name="auroraColorCardDisabled">@color/aurora_amoled_canvas_secondary</item>
+        <item name="auroraColorCardSolid">@color/aurora_amoled_surface</item>
+        <item name="auroraColorBorder">@color/aurora_amoled_border</item>
+        <item name="auroraColorBorderSubtle">@color/aurora_amoled_border_subtle</item>
+        <item name="auroraColorSheet">@color/aurora_amoled_surface</item>
+    </style>
+
+    <style name="Theme.AuroraMusic.Ocean" parent="Theme.AuroraMusic">
+        <item name="colorPrimary">@color/aurora_ocean_primary</item>
+        <item name="colorSecondary">@color/aurora_ice_cyan</item>
+        <item name="android:windowBackground">@color/aurora_ocean_canvas</item>
+        <item name="android:colorBackground">@color/aurora_ocean_canvas</item>
+        <item name="colorSurface">@color/aurora_ocean_surface</item>
+        <item name="auroraColorCanvas">@color/aurora_ocean_canvas</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_ocean_canvas_secondary</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_ocean_glow_top</item>
+        <item name="auroraColorCanvasGlowMid">@color/aurora_ocean_glow_mid</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_ocean_surface_bottom</item>
+        <item name="auroraColorCard">@color/aurora_ocean_surface</item>
+        <item name="auroraColorCardBottom">@color/aurora_ocean_surface_bottom</item>
+        <item name="auroraColorCardNav">@color/aurora_ocean_nav</item>
+        <item name="auroraColorCardNavBottom">@color/aurora_ocean_nav_bottom</item>
+        <item name="auroraColorCardElevated">@color/aurora_ocean_elevated</item>
+        <item name="auroraColorCardSelected">@color/aurora_ocean_selected</item>
+        <item name="auroraColorCardBalanced">@color/aurora_ocean_surface_bottom</item>
+        <item name="auroraColorCardSolid">@color/aurora_ocean_surface</item>
+        <item name="auroraColorTextSecondary">@color/aurora_ocean_text_secondary</item>
+        <item name="auroraColorAccent">@color/aurora_ocean_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_ocean_border_selected</item>
+        <item name="auroraColorSheet">@color/aurora_ocean_surface</item>
+    </style>
+
+    <style name="Theme.AuroraMusic.Violet" parent="Theme.AuroraMusic">
+        <item name="colorPrimary">@color/aurora_violet_deep</item>
+        <item name="colorSecondary">@color/aurora_violet_accent</item>
+        <item name="android:windowBackground">@color/aurora_violet_theme_canvas</item>
+        <item name="android:colorBackground">@color/aurora_violet_theme_canvas</item>
+        <item name="colorSurface">@color/aurora_violet_theme_surface</item>
+        <item name="auroraColorCanvas">@color/aurora_violet_theme_canvas</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_violet_theme_canvas_secondary</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_violet_theme_glow_top</item>
+        <item name="auroraColorCanvasGlowMid">@color/aurora_violet_theme_glow_mid</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_violet_theme_surface_bottom</item>
+        <item name="auroraColorCard">@color/aurora_violet_theme_surface</item>
+        <item name="auroraColorCardBottom">@color/aurora_violet_theme_surface_bottom</item>
+        <item name="auroraColorCardNav">@color/aurora_violet_theme_nav</item>
+        <item name="auroraColorCardNavBottom">@color/aurora_violet_theme_nav_bottom</item>
+        <item name="auroraColorCardElevated">@color/aurora_violet_theme_elevated</item>
+        <item name="auroraColorCardSelected">@color/aurora_violet_theme_selected</item>
+        <item name="auroraColorCardBalanced">@color/aurora_violet_theme_surface_bottom</item>
+        <item name="auroraColorCardSolid">@color/aurora_violet_theme_surface</item>
+        <item name="auroraColorTextSecondary">@color/aurora_violet_theme_text_secondary</item>
+        <item name="auroraColorAccent">@color/aurora_violet_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_violet</item>
+        <item name="auroraColorSheet">@color/aurora_violet_theme_surface</item>
+    </style>
+
+    <style name="Theme.AuroraMusic.Emerald" parent="Theme.AuroraMusic">
+        <item name="colorPrimary">@color/aurora_emerald_deep</item>
+        <item name="colorSecondary">@color/aurora_mint_active</item>
+        <item name="android:windowBackground">@color/aurora_emerald_theme_canvas</item>
+        <item name="android:colorBackground">@color/aurora_emerald_theme_canvas</item>
+        <item name="colorSurface">@color/aurora_emerald_theme_surface</item>
+        <item name="auroraColorCanvas">@color/aurora_emerald_theme_canvas</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_emerald_theme_canvas_secondary</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_emerald_theme_glow_top</item>
+        <item name="auroraColorCanvasGlowMid">@color/aurora_emerald_theme_glow_mid</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_emerald_theme_surface_bottom</item>
+        <item name="auroraColorCard">@color/aurora_emerald_theme_surface</item>
+        <item name="auroraColorCardBottom">@color/aurora_emerald_theme_surface_bottom</item>
+        <item name="auroraColorCardNav">@color/aurora_emerald_theme_nav</item>
+        <item name="auroraColorCardNavBottom">@color/aurora_emerald_theme_nav_bottom</item>
+        <item name="auroraColorCardElevated">@color/aurora_emerald_theme_elevated</item>
+        <item name="auroraColorCardSelected">@color/aurora_emerald_theme_selected</item>
+        <item name="auroraColorCardBalanced">@color/aurora_emerald_theme_surface_bottom</item>
+        <item name="auroraColorCardSolid">@color/aurora_emerald_theme_surface</item>
+        <item name="auroraColorTextSecondary">@color/aurora_emerald_theme_text_secondary</item>
+        <item name="auroraColorAccent">@color/aurora_emerald_theme_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_border_selected_emerald</item>
+        <item name="auroraColorSheet">@color/aurora_emerald_theme_surface</item>
+    </style>
+
+    <style name="Theme.AuroraMusic.Sunset" parent="Theme.AuroraMusic">
+        <item name="colorPrimary">@color/aurora_sunset_primary</item>
+        <item name="colorSecondary">@color/aurora_coral_accent</item>
+        <item name="android:windowBackground">@color/aurora_sunset_canvas</item>
+        <item name="android:colorBackground">@color/aurora_sunset_canvas</item>
+        <item name="colorSurface">@color/aurora_sunset_surface</item>
+        <item name="auroraColorCanvas">@color/aurora_sunset_canvas</item>
+        <item name="auroraColorCanvasSecondary">@color/aurora_sunset_canvas_secondary</item>
+        <item name="auroraColorCanvasGlowTop">@color/aurora_sunset_glow_top</item>
+        <item name="auroraColorCanvasGlowMid">@color/aurora_sunset_glow_mid</item>
+        <item name="auroraColorSurfaceGroup">@color/aurora_sunset_surface_bottom</item>
+        <item name="auroraColorCard">@color/aurora_sunset_surface</item>
+        <item name="auroraColorCardBottom">@color/aurora_sunset_surface_bottom</item>
+        <item name="auroraColorCardNav">@color/aurora_sunset_nav</item>
+        <item name="auroraColorCardNavBottom">@color/aurora_sunset_nav_bottom</item>
+        <item name="auroraColorCardElevated">@color/aurora_sunset_elevated</item>
+        <item name="auroraColorCardSelected">@color/aurora_sunset_selected</item>
+        <item name="auroraColorCardBalanced">@color/aurora_sunset_surface_bottom</item>
+        <item name="auroraColorCardSolid">@color/aurora_sunset_surface</item>
+        <item name="auroraColorTextSecondary">@color/aurora_sunset_text_secondary</item>
+        <item name="auroraColorAccent">@color/aurora_sunset_accent</item>
+        <item name="auroraColorBorderSelected">@color/aurora_sunset_border_selected</item>
+        <item name="auroraColorSheet">@color/aurora_sunset_surface</item>
+    </style>
+
     <!-- Backward-compatible alias -->
     <style name="Theme.MyApplication" parent="Theme.AuroraMusic" />
 

@@ -1,28 +1,43 @@
 package com.example.ui.personalization
 
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.R
 import com.example.databinding.FragmentPersonalizationBinding
 import com.example.domain.model.AuroraAccentStyle
 import com.example.domain.model.AuroraBackdropStyle
+import com.example.domain.model.AuroraControlStyle
 import com.example.domain.model.AuroraCornerStyle
+import com.example.domain.model.AuroraProgressStyle
 import com.example.domain.model.AuroraSplashStyle
+import com.example.domain.model.AuroraThemePreset
 import com.example.domain.model.AuroraUiDensity
+import com.example.domain.model.AuroraVisualProfile
+import com.example.domain.model.DynamicColorMode
 import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.domain.model.ThemePreference
 import com.example.presentation.MainViewModel
 import com.example.ui.common.AuroraHostNavigator
+import com.example.ui.common.AuroraManualSwatch
 import com.example.ui.common.AuroraPersonalizationRuntime
+import com.example.ui.common.AuroraThemeResolver
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.glass.GlassDialog
+import com.example.widget.AuroraWidgetDispatcher
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.google.android.material.snackbar.Snackbar
@@ -34,6 +49,8 @@ class PersonalizationFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: MainViewModel by activityViewModels()
     private var syncingUi = false
+    private var viewStateRestored = false
+    private val manualSwatchViews = mutableListOf<Pair<AuroraManualSwatch, View>>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -158,7 +175,7 @@ class PersonalizationFragment : Fragment() {
         })
 
         binding.switchPersSpecular.setOnCheckedChangeListener { _, checked ->
-            if (!syncingUi) viewModel.setSpecularBordersEnabled(checked)
+            if (viewStateRestored && !syncingUi) viewModel.setSpecularBordersEnabled(checked)
         }
 
         // Geometry, Density & Chrome
@@ -171,10 +188,10 @@ class PersonalizationFragment : Fragment() {
         binding.chipDensitySpacious.setOnClickListener { viewModel.setUiDensity(AuroraUiDensity.SPACIOUS) }
 
         binding.switchPersNavLabels.setOnCheckedChangeListener { _, checked ->
-            if (!syncingUi) viewModel.setNavLabelsVisible(checked)
+            if (viewStateRestored && !syncingUi) viewModel.setNavLabelsVisible(checked)
         }
         binding.switchPersMiniArt.setOnCheckedChangeListener { _, checked ->
-            if (!syncingUi) viewModel.setMiniArtworkVisible(checked)
+            if (viewStateRestored && !syncingUi) viewModel.setMiniArtworkVisible(checked)
         }
 
         // Player & Splash
@@ -186,7 +203,161 @@ class PersonalizationFragment : Fragment() {
         binding.chipSplashMinimal.setOnClickListener { viewModel.setSplashStyle(AuroraSplashStyle.MINIMAL_GLOW) }
         binding.chipSplashInstant.setOnClickListener { viewModel.setSplashStyle(AuroraSplashStyle.INSTANT) }
 
+        // Phase 6.5: Visual Profiles (independent of EQ)
+        binding.chipVpDefault.setOnClickListener { viewModel.applyVisualProfile(AuroraVisualProfile.DEFAULT) }
+        binding.chipVpMinimal.setOnClickListener { viewModel.applyVisualProfile(AuroraVisualProfile.MINIMAL) }
+        binding.chipVpImmersive.setOnClickListener { viewModel.applyVisualProfile(AuroraVisualProfile.IMMERSIVE) }
+        binding.chipVpAmoled.setOnClickListener { viewModel.applyVisualProfile(AuroraVisualProfile.AMOLED) }
+        binding.chipVpDynamic.setOnClickListener { viewModel.applyVisualProfile(AuroraVisualProfile.DYNAMIC) }
+        binding.chipVpGaming.setOnClickListener { viewModel.applyVisualProfile(AuroraVisualProfile.GAMING) }
+
+        // Phase 6.5: 8 Complete Themes
+        binding.chipTpDark.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.AURORA_DARK) }
+        binding.chipTpLight.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.AURORA_LIGHT) }
+        binding.chipTpMidnight.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.MIDNIGHT) }
+        binding.chipTpAmoled.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.AMOLED_BLACK) }
+        binding.chipTpOcean.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.OCEAN) }
+        binding.chipTpViolet.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.VIOLET) }
+        binding.chipTpEmerald.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.EMERALD) }
+        binding.chipTpSunset.setOnClickListener { viewModel.setThemePreset(AuroraThemePreset.SUNSET) }
+
+        // Phase 6.5: Dynamic Color Mode & Manual Accent Swatches
+        binding.chipDcArtwork.setOnClickListener { viewModel.setDynamicColorMode(DynamicColorMode.ARTWORK_DYNAMIC) }
+        binding.chipDcManual.setOnClickListener { viewModel.setDynamicColorMode(DynamicColorMode.MANUAL_ACCENT) }
+        binding.chipDcTheme.setOnClickListener { viewModel.setDynamicColorMode(DynamicColorMode.THEME_ACCENT) }
+        binding.chipDcDisabled.setOnClickListener { viewModel.setDynamicColorMode(DynamicColorMode.DISABLED) }
+        setupManualSwatches()
+
+        // Phase 6.5: Player & MiniPlayer Customization
+        binding.chipProgStandard.setOnClickListener { viewModel.setNpProgressStyle(AuroraProgressStyle.STANDARD) }
+        binding.chipProgThin.setOnClickListener { viewModel.setNpProgressStyle(AuroraProgressStyle.THIN) }
+        binding.chipProgCapsule.setOnClickListener { viewModel.setNpProgressStyle(AuroraProgressStyle.CAPSULE) }
+
+        binding.chipCtrlFilled.setOnClickListener { viewModel.setNpControlStyle(AuroraControlStyle.FILLED) }
+        binding.chipCtrlOutlined.setOnClickListener { viewModel.setNpControlStyle(AuroraControlStyle.OUTLINED) }
+        binding.chipCtrlMinimal.setOnClickListener { viewModel.setNpControlStyle(AuroraControlStyle.MINIMAL) }
+
+        binding.persDecorIntensitySlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && !syncingUi) {
+                    val pct = progress.coerceIn(0, 100)
+                    binding.persDecorIntensityValue.text = "${pct}%"
+                    viewModel.setDecorativeIntensity(pct / 100f)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+
+        binding.switchPersAnimations.setOnCheckedChangeListener { _, checked ->
+            if (viewStateRestored && !syncingUi) viewModel.setAnimationsEnabledPref(checked)
+        }
+        binding.switchPersNpSecondary.setOnCheckedChangeListener { _, checked ->
+            if (viewStateRestored && !syncingUi) viewModel.setNpShowSecondaryInfo(checked)
+        }
+        binding.switchPersNpLyricsPreview.setOnCheckedChangeListener { _, checked ->
+            if (viewStateRestored && !syncingUi) viewModel.setNpShowLyricsPreview(checked)
+        }
+        binding.switchPersNpCompact.setOnCheckedChangeListener { _, checked ->
+            if (viewStateRestored && !syncingUi) viewModel.setNpCompactLayout(checked)
+        }
+        binding.switchPersMiniCompact.setOnCheckedChangeListener { _, checked ->
+            if (viewStateRestored && !syncingUi) viewModel.setMiniCompactMode(checked)
+        }
+
+        // Phase 6.5: Widgets
+        binding.switchPersWidgetArtwork.setOnCheckedChangeListener { _, checked ->
+            if (viewStateRestored && !syncingUi) viewModel.setWidgetsShowArtwork(checked)
+        }
+        binding.switchPersWidgetProgress.setOnCheckedChangeListener { _, checked ->
+            if (viewStateRestored && !syncingUi) viewModel.setWidgetsCompactProgress(checked)
+        }
+        binding.btnPersRefreshWidgets.setOnClickListener {
+            viewModel.refreshHomeWidgets()
+            updateWidgetStatus()
+            Snackbar.make(binding.root, getString(R.string.pers_widget_refreshed), Snackbar.LENGTH_SHORT).show()
+        }
+
+        updateWidgetStatus()
         observeState()
+    }
+
+    override fun onViewStateRestored(savedInstanceState: Bundle?) {
+        // Prevent stale Switch/SeekBar view-state restoration after theme recreate() from overwriting DataStore.
+        syncingUi = true
+        super.onViewStateRestored(savedInstanceState)
+        syncingUi = false
+        viewStateRestored = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (_binding != null) {
+            updateWidgetStatus()
+        }
+    }
+
+    private fun setupManualSwatches() {
+        val container = binding.persManualSwatchesRow
+        container.removeAllViews()
+        manualSwatchViews.clear()
+        val density = resources.displayMetrics.density
+        val touchSize = (48f * density).toInt()
+        val circleSize = (32f * density).toInt()
+        AuroraThemeResolver.MANUAL_SWATCHES.forEach { swatch ->
+            val wrapper = FrameLayout(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(0, touchSize, 1f)
+                isClickable = true
+                isFocusable = true
+                contentDescription = swatch.label
+                foreground = requireContext().obtainStyledAttributes(
+                    intArrayOf(android.R.attr.selectableItemBackgroundBorderless)
+                ).let { ta ->
+                    val d = ta.getDrawable(0)
+                    ta.recycle()
+                    d
+                }
+                setOnClickListener {
+                    viewModel.setManualAccentArgb(swatch.argb)
+                    viewModel.setDynamicColorMode(DynamicColorMode.MANUAL_ACCENT)
+                }
+            }
+            val dot = View(requireContext()).apply {
+                layoutParams = FrameLayout.LayoutParams(circleSize, circleSize, Gravity.CENTER)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(swatch.argb)
+                }
+            }
+            wrapper.addView(dot)
+            container.addView(wrapper)
+            manualSwatchViews.add(swatch to dot)
+        }
+    }
+
+    private fun updateManualSwatchSelection(selectedArgb: Int?, isManualMode: Boolean) {
+        val density = resources.displayMetrics.density
+        val ringPx = (3f * density).toInt().coerceAtLeast(2)
+        val idlePx = (1f * density).toInt().coerceAtLeast(1)
+        val selectedRingColor = Color.WHITE
+        val idleRingColor = Color.argb(0x48, 255, 255, 255)
+        manualSwatchViews.forEach { (swatch, dot) ->
+            val selected = isManualMode && swatch.argb == selectedArgb
+            val bg = dot.background as? GradientDrawable ?: return@forEach
+            bg.setColor(swatch.argb)
+            bg.setStroke(if (selected) ringPx else idlePx, if (selected) selectedRingColor else idleRingColor)
+            dot.scaleX = if (selected) 1.12f else 1.0f
+            dot.scaleY = if (selected) 1.12f else 1.0f
+        }
+    }
+
+    private fun updateWidgetStatus() {
+        val count = AuroraWidgetDispatcher.installedWidgetCount(requireContext())
+        binding.persWidgetStatus.text = if (count > 0) {
+            getString(R.string.pers_widget_status_count, count)
+        } else {
+            getString(R.string.pers_widget_status_none)
+        }
     }
 
     private fun observeState() {
@@ -205,6 +376,8 @@ class PersonalizationFragment : Fragment() {
                         binding.persCardPlayer.glassTier = tier
                         binding.btnPersPreviewSplash.glassTier = tier
                         binding.btnPersResetAll.glassTier = tier
+                        binding.btnPersRefreshWidgets.glassTier = tier
+                        phase65Chips().forEach { it.glassTier = tier }
                         AuroraPersonalizationRuntime.applyBackdrop(
                             binding.personalizationRoot,
                             spec.mode,
@@ -279,6 +452,51 @@ class PersonalizationFragment : Fragment() {
                         binding.chipSplashMinimal.isSelected = prefs.splashStyle == AuroraSplashStyle.MINIMAL_GLOW
                         binding.chipSplashInstant.isSelected = prefs.splashStyle == AuroraSplashStyle.INSTANT
 
+                        // Phase 6.5 state sync
+                        binding.chipVpDefault.isSelected = prefs.visualProfile == AuroraVisualProfile.DEFAULT
+                        binding.chipVpMinimal.isSelected = prefs.visualProfile == AuroraVisualProfile.MINIMAL
+                        binding.chipVpImmersive.isSelected = prefs.visualProfile == AuroraVisualProfile.IMMERSIVE
+                        binding.chipVpAmoled.isSelected = prefs.visualProfile == AuroraVisualProfile.AMOLED
+                        binding.chipVpDynamic.isSelected = prefs.visualProfile == AuroraVisualProfile.DYNAMIC
+                        binding.chipVpGaming.isSelected = prefs.visualProfile == AuroraVisualProfile.GAMING
+
+                        binding.chipTpDark.isSelected = prefs.themePreset == AuroraThemePreset.AURORA_DARK
+                        binding.chipTpLight.isSelected = prefs.themePreset == AuroraThemePreset.AURORA_LIGHT
+                        binding.chipTpMidnight.isSelected = prefs.themePreset == AuroraThemePreset.MIDNIGHT
+                        binding.chipTpAmoled.isSelected = prefs.themePreset == AuroraThemePreset.AMOLED_BLACK
+                        binding.chipTpOcean.isSelected = prefs.themePreset == AuroraThemePreset.OCEAN
+                        binding.chipTpViolet.isSelected = prefs.themePreset == AuroraThemePreset.VIOLET
+                        binding.chipTpEmerald.isSelected = prefs.themePreset == AuroraThemePreset.EMERALD
+                        binding.chipTpSunset.isSelected = prefs.themePreset == AuroraThemePreset.SUNSET
+
+                        binding.chipDcArtwork.isSelected = prefs.dynamicColorMode == DynamicColorMode.ARTWORK_DYNAMIC
+                        binding.chipDcManual.isSelected = prefs.dynamicColorMode == DynamicColorMode.MANUAL_ACCENT
+                        binding.chipDcTheme.isSelected = prefs.dynamicColorMode == DynamicColorMode.THEME_ACCENT
+                        binding.chipDcDisabled.isSelected = prefs.dynamicColorMode == DynamicColorMode.DISABLED
+                        val isManualMode = prefs.dynamicColorMode == DynamicColorMode.MANUAL_ACCENT
+                        binding.persManualSwatchLabel.alpha = if (isManualMode) 1f else 0.72f
+                        updateManualSwatchSelection(prefs.manualAccentArgb, isManualMode)
+
+                        binding.chipProgStandard.isSelected = prefs.npProgressStyle == AuroraProgressStyle.STANDARD
+                        binding.chipProgThin.isSelected = prefs.npProgressStyle == AuroraProgressStyle.THIN
+                        binding.chipProgCapsule.isSelected = prefs.npProgressStyle == AuroraProgressStyle.CAPSULE
+
+                        binding.chipCtrlFilled.isSelected = prefs.npControlStyle == AuroraControlStyle.FILLED
+                        binding.chipCtrlOutlined.isSelected = prefs.npControlStyle == AuroraControlStyle.OUTLINED
+                        binding.chipCtrlMinimal.isSelected = prefs.npControlStyle == AuroraControlStyle.MINIMAL
+
+                        val decorPct = (prefs.decorativeIntensity * 100).toInt().coerceIn(0, 100)
+                        binding.persDecorIntensitySlider.progress = decorPct
+                        binding.persDecorIntensityValue.text = "${decorPct}%"
+
+                        binding.switchPersAnimations.isChecked = prefs.animationsEnabledPref
+                        binding.switchPersNpSecondary.isChecked = prefs.npShowSecondaryInfo
+                        binding.switchPersNpLyricsPreview.isChecked = prefs.npShowLyricsPreview
+                        binding.switchPersNpCompact.isChecked = prefs.npCompactLayout
+                        binding.switchPersMiniCompact.isChecked = prefs.miniCompactMode
+                        binding.switchPersWidgetArtwork.isChecked = prefs.widgetsShowArtwork
+                        binding.switchPersWidgetProgress.isChecked = prefs.widgetsCompactProgress
+
                         // Update Live Preview & studio chrome immediately
                         binding.persPreviewCard.refreshPersonalization()
                         binding.persCardPresets.refreshPersonalization()
@@ -288,6 +506,7 @@ class PersonalizationFragment : Fragment() {
                         binding.persCardPlayer.refreshPersonalization()
                         binding.btnPersPreviewSplash.refreshPersonalization()
                         binding.btnPersResetAll.refreshPersonalization()
+                        binding.btnPersRefreshWidgets.refreshPersonalization()
                         listOf(
                             binding.chipPresetPolar, binding.chipPresetBoreal, binding.chipPresetNebula, binding.chipPresetOled,
                             binding.chipPersThemeDark, binding.chipPersThemeLight, binding.chipPersThemeSystem,
@@ -299,10 +518,11 @@ class PersonalizationFragment : Fragment() {
                             binding.chipArtCard, binding.chipArtVinyl, binding.chipArtSquare,
                             binding.chipSplashCosmic, binding.chipSplashMinimal, binding.chipSplashInstant
                         ).forEach { it.refreshPersonalization() }
+                        phase65Chips().forEach { it.refreshPersonalization() }
 
-                        binding.persPreviewBadge.text = "${prefs.accentStyle.label} · ${glassPct}%"
+                        binding.persPreviewBadge.text = "${prefs.themePreset.label} · ${glassPct}%"
                         binding.persPreviewMeta.text =
-                            "${prefs.backdropStyle.label} · ${prefs.cornerStyle.label} · ${prefs.artworkStyle.label}"
+                            "${prefs.visualProfile.label} · ${prefs.dynamicColorMode.label} · ${prefs.artworkStyle.label}"
 
                         val artRadiusPx = when (prefs.artworkStyle) {
                             NowPlayingArtworkStyle.VINYL_DISC -> 27f * resources.displayMetrics.density
@@ -320,8 +540,20 @@ class PersonalizationFragment : Fragment() {
         }
     }
 
+    private fun phase65Chips() = listOf(
+        binding.chipVpDefault, binding.chipVpMinimal, binding.chipVpImmersive,
+        binding.chipVpAmoled, binding.chipVpDynamic, binding.chipVpGaming,
+        binding.chipTpDark, binding.chipTpLight, binding.chipTpMidnight, binding.chipTpAmoled,
+        binding.chipTpOcean, binding.chipTpViolet, binding.chipTpEmerald, binding.chipTpSunset,
+        binding.chipDcArtwork, binding.chipDcManual, binding.chipDcTheme, binding.chipDcDisabled,
+        binding.chipProgStandard, binding.chipProgThin, binding.chipProgCapsule,
+        binding.chipCtrlFilled, binding.chipCtrlOutlined, binding.chipCtrlMinimal
+    )
+
     override fun onDestroyView() {
         super.onDestroyView()
+        viewStateRestored = false
+        manualSwatchViews.clear()
         _binding = null
     }
 }

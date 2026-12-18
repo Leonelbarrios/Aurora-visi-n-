@@ -14,9 +14,14 @@ import com.example.data.local.AuroraDatabase
 import com.example.data.local.TrackStatsEntity
 import com.example.domain.model.AuroraAccentStyle
 import com.example.domain.model.AuroraBackdropStyle
+import com.example.domain.model.AuroraControlStyle
 import com.example.domain.model.AuroraCornerStyle
+import com.example.domain.model.AuroraProgressStyle
 import com.example.domain.model.AuroraSplashStyle
+import com.example.domain.model.AuroraThemePreset
 import com.example.domain.model.AuroraUiDensity
+import com.example.domain.model.AuroraVisualProfile
+import com.example.domain.model.DynamicColorMode
 import com.example.domain.model.AlbumGroup
 import com.example.domain.model.ArtistGroup
 import com.example.domain.model.EqualizerPreset
@@ -44,6 +49,8 @@ import com.example.stats.MusicStatsAggregator
 import com.example.stats.MusicStatsSummary
 import com.example.stats.StatsPeriod
 import com.example.ui.common.AuroraPersonalizationRuntime
+import com.example.ui.common.AuroraThemeResolver
+import com.example.widget.AuroraWidgetDispatcher
 import com.example.gaming.AuroraEngineMode
 import com.example.gaming.AuroraGamingEngine
 import com.example.gaming.GamingEngineSpec
@@ -1145,7 +1152,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetPersonalizationDefaults() {
-        viewModelScope.launch { preferences.resetPersonalizationDefaults() }
+        viewModelScope.launch {
+            preferences.resetPersonalizationDefaults()
+            AuroraWidgetDispatcher.refreshFromCacheOrIdle(getApplication())
+        }
+    }
+
+    // Phase 6.5: Advanced Themes, Dynamic Color Mode, Visual Profiles, Player & Widgets
+    fun setThemePreset(preset: AuroraThemePreset) {
+        viewModelScope.launch {
+            preferences.setThemePreset(preset)
+            AuroraWidgetDispatcher.refreshFromCacheOrIdle(getApplication())
+        }
+    }
+
+    fun setDynamicColorMode(mode: DynamicColorMode) {
+        viewModelScope.launch { preferences.setDynamicColorMode(mode) }
+    }
+
+    fun setManualAccentArgb(argb: Int) {
+        viewModelScope.launch { preferences.setManualAccentArgb(argb) }
+    }
+
+    fun setNpShowSecondaryInfo(visible: Boolean) {
+        viewModelScope.launch { preferences.setNpShowSecondaryInfo(visible) }
+    }
+
+    fun setNpShowLyricsPreview(visible: Boolean) {
+        viewModelScope.launch { preferences.setNpShowLyricsPreview(visible) }
+    }
+
+    fun setNpCompactLayout(compact: Boolean) {
+        viewModelScope.launch { preferences.setNpCompactLayout(compact) }
+    }
+
+    fun setNpProgressStyle(style: AuroraProgressStyle) {
+        viewModelScope.launch { preferences.setNpProgressStyle(style) }
+    }
+
+    fun setNpControlStyle(style: AuroraControlStyle) {
+        viewModelScope.launch { preferences.setNpControlStyle(style) }
+    }
+
+    fun setDecorativeIntensity(intensity: Float) {
+        viewModelScope.launch { preferences.setDecorativeIntensity(intensity) }
+    }
+
+    fun setAnimationsEnabledPref(enabled: Boolean) {
+        viewModelScope.launch { preferences.setAnimationsEnabledPref(enabled) }
+    }
+
+    fun setMiniCompactMode(compact: Boolean) {
+        viewModelScope.launch { preferences.setMiniCompactMode(compact) }
+    }
+
+    fun setWidgetsShowArtwork(show: Boolean) {
+        viewModelScope.launch {
+            preferences.setWidgetsShowArtwork(show)
+            AuroraWidgetDispatcher.refreshFromCacheOrIdle(getApplication())
+        }
+    }
+
+    fun setWidgetsCompactProgress(show: Boolean) {
+        viewModelScope.launch {
+            preferences.setWidgetsCompactProgress(show)
+            AuroraWidgetDispatcher.refreshFromCacheOrIdle(getApplication())
+        }
+    }
+
+    fun applyVisualProfile(profile: AuroraVisualProfile) {
+        val spec = AuroraThemeResolver.specForVisualProfile(profile)
+        viewModelScope.launch {
+            preferences.applyVisualProfile(spec)
+            AuroraWidgetDispatcher.refreshFromCacheOrIdle(getApplication())
+        }
+    }
+
+    fun refreshHomeWidgets() {
+        AuroraWidgetDispatcher.refreshFromCacheOrIdle(getApplication())
     }
 
     fun setVisualQuality(quality: VisualQuality) {

@@ -16,10 +16,15 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.core.DeviceTierHelper
 import com.example.domain.model.AuroraAccentStyle
 import com.example.domain.model.AuroraBackdropStyle
+import com.example.domain.model.AuroraControlStyle
 import com.example.domain.model.AuroraCornerStyle
+import com.example.domain.model.AuroraProgressStyle
 import com.example.domain.model.AuroraRepeatMode
 import com.example.domain.model.AuroraSplashStyle
+import com.example.domain.model.AuroraThemePreset
 import com.example.domain.model.AuroraUiDensity
+import com.example.domain.model.AuroraVisualProfile
+import com.example.domain.model.DynamicColorMode
 import com.example.domain.model.EqualizerPreset
 import com.example.domain.model.GamingProfile
 import com.example.domain.model.InterruptionPolicy
@@ -27,6 +32,7 @@ import com.example.domain.model.NowPlayingArtworkStyle
 import com.example.domain.model.ThemePreference
 import com.example.domain.model.VideoOrientationMode
 import com.example.domain.model.VisualQuality
+import com.example.ui.common.AuroraVisualProfileSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -91,7 +97,22 @@ data class AuroraPrefsSnapshot(
     // Phase 6.4: Offline Lyrics & Custom Equalizer Presets
     val lyricsTextScale: Float = 1.0f,
     val manualLyricsUris: Map<String, String> = emptyMap(),
-    val customEqPresets: List<EqualizerPreset> = emptyList()
+    val customEqPresets: List<EqualizerPreset> = emptyList(),
+    // Phase 6.5: Advanced Themes, Dynamic Colors, Visual Profiles, Player & Widgets
+    val themePreset: AuroraThemePreset = AuroraThemePreset.AURORA_DARK,
+    val dynamicColorMode: DynamicColorMode = DynamicColorMode.ARTWORK_DYNAMIC,
+    val manualAccentArgb: Int? = null,
+    val visualProfile: AuroraVisualProfile = AuroraVisualProfile.DEFAULT,
+    val npShowSecondaryInfo: Boolean = true,
+    val npShowLyricsPreview: Boolean = true,
+    val npCompactLayout: Boolean = false,
+    val npProgressStyle: AuroraProgressStyle = AuroraProgressStyle.STANDARD,
+    val npControlStyle: AuroraControlStyle = AuroraControlStyle.FILLED,
+    val decorativeIntensity: Float = 1.0f,
+    val animationsEnabledPref: Boolean = true,
+    val miniCompactMode: Boolean = false,
+    val widgetsShowArtwork: Boolean = true,
+    val widgetsCompactProgress: Boolean = true
 )
 
 class AuroraPreferences(private val context: Context) {
@@ -159,6 +180,21 @@ class AuroraPreferences(private val context: Context) {
         val LYRICS_TEXT_SCALE = floatPreferencesKey("lyrics_text_scale")
         val MANUAL_LYRICS_URIS_JSON = stringPreferencesKey("manual_lyrics_uris_json")
         val EQ_CUSTOM_PRESETS_JSON = stringPreferencesKey("eq_custom_presets_json")
+
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val DYNAMIC_COLOR_MODE = stringPreferencesKey("dynamic_color_mode")
+        val MANUAL_ACCENT_ARGB = intPreferencesKey("manual_accent_argb")
+        val VISUAL_PROFILE = stringPreferencesKey("visual_profile")
+        val NP_SHOW_SECONDARY_INFO = booleanPreferencesKey("np_show_secondary_info")
+        val NP_SHOW_LYRICS_PREVIEW = booleanPreferencesKey("np_show_lyrics_preview")
+        val NP_COMPACT_LAYOUT = booleanPreferencesKey("np_compact_layout")
+        val NP_PROGRESS_STYLE = stringPreferencesKey("np_progress_style")
+        val NP_CONTROL_STYLE = stringPreferencesKey("np_control_style")
+        val DECORATIVE_INTENSITY = floatPreferencesKey("decorative_intensity")
+        val ANIMATIONS_ENABLED_PREF = booleanPreferencesKey("animations_enabled_pref")
+        val MINI_COMPACT_MODE = booleanPreferencesKey("mini_compact_mode")
+        val WIDGETS_SHOW_ARTWORK = booleanPreferencesKey("widgets_show_artwork")
+        val WIDGETS_COMPACT_PROGRESS = booleanPreferencesKey("widgets_compact_progress")
     }
 
     private val defaultVisualQuality: VisualQuality by lazy {
@@ -245,7 +281,34 @@ class AuroraPreferences(private val context: Context) {
             searchHistory = parseSearchHistory(prefs[Keys.SEARCH_HISTORY_JSON]),
             lyricsTextScale = (prefs[Keys.LYRICS_TEXT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.45f),
             manualLyricsUris = parseManualLyricsMap(prefs[Keys.MANUAL_LYRICS_URIS_JSON]),
-            customEqPresets = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS_JSON])
+            customEqPresets = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS_JSON]),
+            themePreset = prefs[Keys.THEME_PRESET]?.let {
+                runCatching { AuroraThemePreset.valueOf(it) }.getOrNull()
+            } ?: when (prefs[Keys.THEME]?.let { runCatching { ThemePreference.valueOf(it) }.getOrNull() }) {
+                ThemePreference.LIGHT -> AuroraThemePreset.AURORA_LIGHT
+                else -> AuroraThemePreset.AURORA_DARK
+            },
+            dynamicColorMode = prefs[Keys.DYNAMIC_COLOR_MODE]?.let {
+                runCatching { DynamicColorMode.valueOf(it) }.getOrNull()
+            } ?: DynamicColorMode.ARTWORK_DYNAMIC,
+            manualAccentArgb = prefs[Keys.MANUAL_ACCENT_ARGB],
+            visualProfile = prefs[Keys.VISUAL_PROFILE]?.let {
+                runCatching { AuroraVisualProfile.valueOf(it) }.getOrNull()
+            } ?: AuroraVisualProfile.DEFAULT,
+            npShowSecondaryInfo = prefs[Keys.NP_SHOW_SECONDARY_INFO] ?: true,
+            npShowLyricsPreview = prefs[Keys.NP_SHOW_LYRICS_PREVIEW] ?: true,
+            npCompactLayout = prefs[Keys.NP_COMPACT_LAYOUT] ?: false,
+            npProgressStyle = prefs[Keys.NP_PROGRESS_STYLE]?.let {
+                runCatching { AuroraProgressStyle.valueOf(it) }.getOrNull()
+            } ?: AuroraProgressStyle.STANDARD,
+            npControlStyle = prefs[Keys.NP_CONTROL_STYLE]?.let {
+                runCatching { AuroraControlStyle.valueOf(it) }.getOrNull()
+            } ?: AuroraControlStyle.FILLED,
+            decorativeIntensity = (prefs[Keys.DECORATIVE_INTENSITY] ?: 1.0f).coerceIn(0f, 1f),
+            animationsEnabledPref = prefs[Keys.ANIMATIONS_ENABLED_PREF] ?: true,
+            miniCompactMode = prefs[Keys.MINI_COMPACT_MODE] ?: false,
+            widgetsShowArtwork = prefs[Keys.WIDGETS_SHOW_ARTWORK] ?: true,
+            widgetsCompactProgress = prefs[Keys.WIDGETS_COMPACT_PROGRESS] ?: true
         )
     }
 
@@ -274,7 +337,19 @@ class AuroraPreferences(private val context: Context) {
     }
 
     suspend fun setThemePreference(theme: ThemePreference) {
-        editPrefs { it[Keys.THEME] = theme.name }
+        editPrefs { prefs ->
+            prefs[Keys.THEME] = theme.name
+            val curPreset = prefs[Keys.THEME_PRESET]?.let {
+                runCatching { AuroraThemePreset.valueOf(it) }.getOrNull()
+            } ?: AuroraThemePreset.AURORA_DARK
+            when (theme) {
+                ThemePreference.LIGHT -> prefs[Keys.THEME_PRESET] = AuroraThemePreset.AURORA_LIGHT.name
+                ThemePreference.DARK -> if (curPreset.isLight) {
+                    prefs[Keys.THEME_PRESET] = AuroraThemePreset.AURORA_DARK.name
+                }
+                ThemePreference.SYSTEM -> Unit
+            }
+        }
     }
 
     suspend fun setAccentStyle(accent: AuroraAccentStyle) {
@@ -342,7 +417,11 @@ class AuroraPreferences(private val context: Context) {
     suspend fun resetPersonalizationDefaults() {
         editPrefs {
             it[Keys.THEME] = ThemePreference.DARK.name
+            it[Keys.THEME_PRESET] = AuroraThemePreset.AURORA_DARK.name
             it[Keys.ACCENT_STYLE] = AuroraAccentStyle.CYAN.name
+            it[Keys.DYNAMIC_COLOR_MODE] = DynamicColorMode.ARTWORK_DYNAMIC.name
+            it.remove(Keys.MANUAL_ACCENT_ARGB)
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.DEFAULT.name
             it[Keys.BACKDROP_STYLE] = AuroraBackdropStyle.AURORA_GLOW.name
             it[Keys.GLASS_ALPHA] = 0.90f
             it[Keys.CORNER_STYLE] = AuroraCornerStyle.ROUNDED.name
@@ -351,8 +430,133 @@ class AuroraPreferences(private val context: Context) {
             it[Keys.SPLASH_STYLE] = AuroraSplashStyle.COSMIC_AURORA.name
             it[Keys.NAV_LABELS_VISIBLE] = true
             it[Keys.MINI_ARTWORK_VISIBLE] = true
+            it[Keys.MINI_COMPACT_MODE] = false
             it[Keys.SPECULAR_BORDERS] = true
             it[Keys.UI_BRIGHTNESS] = 1.0f
+            it[Keys.NP_SHOW_SECONDARY_INFO] = true
+            it[Keys.NP_SHOW_LYRICS_PREVIEW] = true
+            it[Keys.NP_COMPACT_LAYOUT] = false
+            it[Keys.NP_PROGRESS_STYLE] = AuroraProgressStyle.STANDARD.name
+            it[Keys.NP_CONTROL_STYLE] = AuroraControlStyle.FILLED.name
+            it[Keys.DECORATIVE_INTENSITY] = 1.0f
+            it[Keys.ANIMATIONS_ENABLED_PREF] = true
+            it[Keys.WIDGETS_SHOW_ARTWORK] = true
+            it[Keys.WIDGETS_COMPACT_PROGRESS] = true
+        }
+    }
+
+    // --- Phase 6.5: Theme Presets, Dynamic Color Mode, Visual Profiles, Player & Widgets ---
+    suspend fun setThemePreset(preset: AuroraThemePreset) {
+        editPrefs { prefs ->
+            prefs[Keys.THEME_PRESET] = preset.name
+            prefs[Keys.THEME] = if (preset.isLight) ThemePreference.LIGHT.name else ThemePreference.DARK.name
+            prefs[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setDynamicColorMode(mode: DynamicColorMode) {
+        editPrefs { prefs ->
+            prefs[Keys.DYNAMIC_COLOR_MODE] = mode.name
+            prefs[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setManualAccentArgb(argb: Int) {
+        editPrefs { prefs ->
+            prefs[Keys.MANUAL_ACCENT_ARGB] = argb
+            prefs[Keys.DYNAMIC_COLOR_MODE] = DynamicColorMode.MANUAL_ACCENT.name
+            prefs[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setNpShowSecondaryInfo(visible: Boolean) {
+        editPrefs {
+            it[Keys.NP_SHOW_SECONDARY_INFO] = visible
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setNpShowLyricsPreview(visible: Boolean) {
+        editPrefs {
+            it[Keys.NP_SHOW_LYRICS_PREVIEW] = visible
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setNpCompactLayout(compact: Boolean) {
+        editPrefs {
+            it[Keys.NP_COMPACT_LAYOUT] = compact
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setNpProgressStyle(style: AuroraProgressStyle) {
+        editPrefs {
+            it[Keys.NP_PROGRESS_STYLE] = style.name
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setNpControlStyle(style: AuroraControlStyle) {
+        editPrefs {
+            it[Keys.NP_CONTROL_STYLE] = style.name
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setDecorativeIntensity(intensity: Float) {
+        editPrefs {
+            it[Keys.DECORATIVE_INTENSITY] = intensity.coerceIn(0f, 1f)
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setAnimationsEnabledPref(enabled: Boolean) {
+        editPrefs {
+            it[Keys.ANIMATIONS_ENABLED_PREF] = enabled
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setMiniCompactMode(compact: Boolean) {
+        editPrefs {
+            it[Keys.MINI_COMPACT_MODE] = compact
+            it[Keys.VISUAL_PROFILE] = AuroraVisualProfile.CUSTOM.name
+        }
+    }
+
+    suspend fun setWidgetsShowArtwork(show: Boolean) {
+        editPrefs { it[Keys.WIDGETS_SHOW_ARTWORK] = show }
+    }
+
+    suspend fun setWidgetsCompactProgress(show: Boolean) {
+        editPrefs { it[Keys.WIDGETS_COMPACT_PROGRESS] = show }
+    }
+
+    suspend fun applyVisualProfile(spec: AuroraVisualProfileSpec) {
+        editPrefs { prefs ->
+            prefs[Keys.VISUAL_PROFILE] = spec.profile.name
+            prefs[Keys.THEME] = spec.themePreference.name
+            prefs[Keys.THEME_PRESET] = spec.themePreset.name
+            prefs[Keys.ACCENT_STYLE] = spec.accentStyle.name
+            prefs[Keys.DYNAMIC_COLOR_MODE] = spec.dynamicColorMode.name
+            prefs[Keys.BACKDROP_STYLE] = spec.backdropStyle.name
+            prefs[Keys.GLASS_ALPHA] = spec.glassSurfaceAlpha.coerceIn(0.55f, 1.0f)
+            prefs[Keys.CORNER_STYLE] = spec.cornerStyle.name
+            prefs[Keys.UI_DENSITY] = spec.uiDensity.name
+            prefs[Keys.ARTWORK_STYLE] = spec.artworkStyle.name
+            prefs[Keys.SPLASH_STYLE] = spec.splashStyle.name
+            prefs[Keys.SPECULAR_BORDERS] = spec.specularBordersEnabled
+            prefs[Keys.NAV_LABELS_VISIBLE] = spec.navLabelsVisible
+            prefs[Keys.MINI_ARTWORK_VISIBLE] = spec.miniArtworkVisible
+            prefs[Keys.MINI_COMPACT_MODE] = spec.miniCompactMode
+            prefs[Keys.NP_SHOW_SECONDARY_INFO] = spec.npShowSecondaryInfo
+            prefs[Keys.NP_SHOW_LYRICS_PREVIEW] = spec.npShowLyricsPreview
+            prefs[Keys.NP_COMPACT_LAYOUT] = spec.npCompactLayout
+            prefs[Keys.NP_PROGRESS_STYLE] = spec.npProgressStyle.name
+            prefs[Keys.NP_CONTROL_STYLE] = spec.npControlStyle.name
+            prefs[Keys.DECORATIVE_INTENSITY] = spec.decorativeIntensity.coerceIn(0f, 1f)
+            prefs[Keys.ANIMATIONS_ENABLED_PREF] = spec.animationsEnabledPref
         }
     }
 
