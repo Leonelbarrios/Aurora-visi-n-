@@ -50,6 +50,14 @@
             android:text="0 canciones"
             android:textColor="?attr/auroraColorTextSecondary"
             android:textSize="11.5sp" />
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_library_stats"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/library_cd_stats"
+            android:src="@drawable/ic_stats" />
     </LinearLayout>
 
     <ProgressBar

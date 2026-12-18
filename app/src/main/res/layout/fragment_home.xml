@@ -761,6 +761,14 @@
                     android:layout_marginStart="8dp"
                     app:glassIcon="@drawable/ic_video"
                     app:glassText="@string/home_quick_videos" />
+
+                <com.example.ui.glass.GlassChip
+                    android:id="@+id/chip_home_stats"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:glassIcon="@drawable/ic_stats"
+                    app:glassText="@string/home_quick_stats" />
             </LinearLayout>
         </HorizontalScrollView>
 

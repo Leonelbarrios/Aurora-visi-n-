@@ -1,9 +1,11 @@
 package com.example.ui.equalizer
 
 import android.os.Bundle
+import android.text.InputFilter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.fragment.app.Fragment
@@ -15,12 +17,15 @@ import com.example.R
 import com.example.core.FormatUtils
 import com.example.databinding.FragmentEqualizerBinding
 import com.example.databinding.ItemEqBandBinding
+import com.example.domain.model.EqualizerPreset
 import com.example.domain.model.GamingProfile
+import com.example.playback.AuroraPresets
 import com.example.presentation.MainViewModel
 import com.example.ui.common.AuroraHostNavigator
 import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.glass.GlassChip
+import com.example.ui.glass.GlassDialog
 import com.example.ui.glass.GlassMotion
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.flow.combine
@@ -34,6 +39,7 @@ class EqualizerFragment : Fragment() {
 
     private val bandHolders = mutableListOf<ItemEqBandBinding>()
     private var suppressListeners = false
+    private var lastCustomPresetKey: String = ""
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -59,10 +65,9 @@ class EqualizerFragment : Fragment() {
             }
         }
 
-        // Populate GlassChip presets
-        val presets = viewModel.getAvailablePresets()
+        // Populate built-in GlassChip presets
         val marginEnd = GlassMotion.dp(requireContext(), 8)
-        presets.forEach { preset ->
+        AuroraPresets.all.forEach { preset ->
             val chip = GlassChip(requireContext()).apply {
                 setLabel(preset.name)
                 tag = preset.id
@@ -73,6 +78,21 @@ class EqualizerFragment : Fragment() {
                 setOnClickListener { viewModel.selectEqPreset(preset) }
             }
             binding.eqPresetChips.addView(chip)
+        }
+
+        binding.btnEqSaveCustom.setOnClickListener { showSaveCustomPresetDialog() }
+        binding.btnEqRestorePrev.setOnClickListener {
+            if (viewModel.restorePreviousEqualizer()) {
+                Snackbar.make(binding.root, getString(R.string.eq_feedback_restored), Snackbar.LENGTH_SHORT).show()
+            }
+        }
+        binding.btnEqRenameCustom.setOnClickListener {
+            val active = findActiveCustomPreset() ?: return@setOnClickListener
+            showRenameCustomPresetDialog(active)
+        }
+        binding.btnEqDeleteCustom.setOnClickListener {
+            val active = findActiveCustomPreset() ?: return@setOnClickListener
+            showDeleteCustomPresetDialog(active)
         }
 
         binding.seekBassBoost.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -120,8 +140,15 @@ class EqualizerFragment : Fragment() {
                         val tier = AuroraGlassTier.fromEngineMode(spec.mode)
                         binding.btnEqBack.glassTier = tier
                         binding.btnEqReset.glassTier = tier
+                        binding.btnEqSaveCustom.glassTier = tier
+                        binding.btnEqRestorePrev.glassTier = tier
+                        binding.btnEqRenameCustom.glassTier = tier
+                        binding.btnEqDeleteCustom.glassTier = tier
                         for (i in 0 until binding.eqPresetChips.childCount) {
                             (binding.eqPresetChips.getChildAt(i) as? GlassChip)?.glassTier = tier
+                        }
+                        for (i in 0 until binding.eqCustomPresetChips.childCount) {
+                            (binding.eqCustomPresetChips.getChildAt(i) as? GlassChip)?.glassTier = tier
                         }
                         AuroraPersonalizationRuntime.applyBackdrop(
                             binding.equalizerRoot,
@@ -140,9 +167,22 @@ class EqualizerFragment : Fragment() {
                         )
                         binding.btnEqBack.refreshPersonalization()
                         binding.btnEqReset.refreshPersonalization()
+                        binding.btnEqSaveCustom.refreshPersonalization()
+                        binding.btnEqRestorePrev.refreshPersonalization()
+                        binding.btnEqRenameCustom.refreshPersonalization()
+                        binding.btnEqDeleteCustom.refreshPersonalization()
                         for (i in 0 until binding.eqPresetChips.childCount) {
                             (binding.eqPresetChips.getChildAt(i) as? GlassChip)?.refreshPersonalization()
                         }
+                        rebuildCustomPresetChips(prefs.customEqPresets)
+                        syncCustomPresetSelection()
+                    }
+                }
+
+                launch {
+                    viewModel.canRestorePreviousEq.collect { canRestore ->
+                        val isExtreme = viewModel.gamingConfig.value.profile == GamingProfile.EXTREME
+                        binding.btnEqRestorePrev.isEnabled = canRestore && !isExtreme
                     }
                 }
 
@@ -170,6 +210,9 @@ class EqualizerFragment : Fragment() {
                                     "DSP en bypass: cero procesamiento de efectos hasta que lo actives."
                             }
 
+                            binding.eqHeadroomWarning.visibility =
+                                if (!isExtreme && AuroraPresets.hasClippingRisk(eq)) View.VISIBLE else View.GONE
+
                             binding.eqFrequencyCurve.updateCurve(
                                 bandLevelsMb = eq.bandLevelsMb,
                                 minLevelMb = eq.minLevelMb,
@@ -192,6 +235,13 @@ class EqualizerFragment : Fragment() {
                                 chip.isSelected = chip.tag == eq.activePresetId
                                 chip.isEnabled = !isExtreme
                             }
+                            syncCustomPresetSelection()
+
+                            val activeCustom = findActiveCustomPreset() != null
+                            binding.btnEqSaveCustom.isEnabled = !isExtreme
+                            binding.btnEqRestorePrev.isEnabled = viewModel.canRestorePreviousEq.value && !isExtreme
+                            binding.btnEqRenameCustom.isEnabled = activeCustom && !isExtreme
+                            binding.btnEqDeleteCustom.isEnabled = activeCustom && !isExtreme
 
                             val bassAvailable = eq.bassSupported || !eq.supported
                             binding.seekBassBoost.progress = eq.bassBoostStrength
@@ -219,6 +269,125 @@ class EqualizerFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun rebuildCustomPresetChips(customPresets: List<EqualizerPreset>) {
+        val key = customPresets.joinToString("|") { "${it.id}:${it.name}" }
+        if (key == lastCustomPresetKey) {
+            for (i in 0 until binding.eqCustomPresetChips.childCount) {
+                (binding.eqCustomPresetChips.getChildAt(i) as? GlassChip)?.refreshPersonalization()
+            }
+            return
+        }
+        lastCustomPresetKey = key
+        binding.eqCustomPresetChips.removeAllViews()
+        if (customPresets.isEmpty()) {
+            binding.eqCustomScroll.visibility = View.GONE
+            binding.eqCustomEmptyHint.visibility = View.VISIBLE
+            return
+        }
+        binding.eqCustomScroll.visibility = View.VISIBLE
+        binding.eqCustomEmptyHint.visibility = View.GONE
+        val tier = AuroraGlassTier.fromEngineMode(viewModel.engineSpec.value.mode)
+        val marginEnd = GlassMotion.dp(requireContext(), 8)
+        customPresets.forEach { preset ->
+            val chip = GlassChip(requireContext()).apply {
+                setLabel(preset.name)
+                tag = preset.id
+                glassTier = tier
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 0, marginEnd, 0) }
+                setOnClickListener { viewModel.selectEqPreset(preset) }
+            }
+            binding.eqCustomPresetChips.addView(chip)
+        }
+    }
+
+    private fun syncCustomPresetSelection() {
+        val activeId = viewModel.eqState.value.activePresetId
+        val isExtreme = viewModel.gamingConfig.value.profile == GamingProfile.EXTREME
+        for (i in 0 until binding.eqCustomPresetChips.childCount) {
+            val chip = binding.eqCustomPresetChips.getChildAt(i) as? GlassChip ?: continue
+            chip.isSelected = chip.tag == activeId
+            chip.isEnabled = !isExtreme
+        }
+    }
+
+    private fun findActiveCustomPreset(): EqualizerPreset? {
+        val activeId = viewModel.eqState.value.activePresetId
+        return viewModel.prefs.value.customEqPresets.firstOrNull { it.id == activeId }
+    }
+
+    private fun showSaveCustomPresetDialog() {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.eq_dialog_name_hint)
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(28))
+        }
+        val pad = GlassMotion.dp(requireContext(), 16)
+        val container = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        GlassDialog.builder(requireContext())
+            .setTitle(getString(R.string.eq_dialog_save_title))
+            .setView(container)
+            .setPositiveButton(getString(R.string.action_save)) { _, _ ->
+                val clean = AuroraPresets.sanitizeCustomPresetName(input.text?.toString().orEmpty())
+                if (clean.isEmpty()) {
+                    Snackbar.make(binding.root, getString(R.string.eq_feedback_invalid_name), Snackbar.LENGTH_SHORT).show()
+                } else {
+                    viewModel.saveCustomEqPreset(clean)
+                    Snackbar.make(binding.root, getString(R.string.eq_feedback_saved), Snackbar.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(getString(R.string.action_cancel), null)
+            .show()
+    }
+
+    private fun showRenameCustomPresetDialog(preset: EqualizerPreset) {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.eq_dialog_name_hint)
+            setText(preset.name)
+            setSelection(preset.name.length)
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(28))
+        }
+        val pad = GlassMotion.dp(requireContext(), 16)
+        val container = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        GlassDialog.builder(requireContext())
+            .setTitle(getString(R.string.eq_dialog_rename_title))
+            .setView(container)
+            .setPositiveButton(getString(R.string.action_rename)) { _, _ ->
+                val clean = AuroraPresets.sanitizeCustomPresetName(input.text?.toString().orEmpty())
+                if (clean.isEmpty()) {
+                    Snackbar.make(binding.root, getString(R.string.eq_feedback_invalid_name), Snackbar.LENGTH_SHORT).show()
+                } else {
+                    viewModel.renameCustomEqPreset(preset.id, clean)
+                    Snackbar.make(binding.root, getString(R.string.eq_feedback_renamed), Snackbar.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(getString(R.string.action_cancel), null)
+            .show()
+    }
+
+    private fun showDeleteCustomPresetDialog(preset: EqualizerPreset) {
+        GlassDialog.builder(requireContext())
+            .setTitle(getString(R.string.eq_dialog_delete_title))
+            .setMessage(getString(R.string.eq_dialog_delete_msg, preset.name))
+            .setPositiveButton(getString(R.string.action_delete)) { _, _ ->
+                viewModel.deleteCustomEqPreset(preset.id)
+                Snackbar.make(binding.root, getString(R.string.eq_feedback_deleted), Snackbar.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(getString(R.string.action_cancel), null)
+            .show()
     }
 
     private fun rebuildBandSlidersIfNeeded(freqs: List<Int>, minMb: Int, maxMb: Int) {
@@ -258,6 +427,7 @@ class EqualizerFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         bandHolders.clear()
+        lastCustomPresetKey = ""
         _binding = null
     }
 }

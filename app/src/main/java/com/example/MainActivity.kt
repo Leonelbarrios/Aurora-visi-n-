@@ -54,6 +54,7 @@ import com.example.ui.equalizer.EqualizerFragment
 import com.example.ui.glass.AuroraGlassTier
 import com.example.ui.home.HomeFragment
 import com.example.ui.library.LibraryFragment
+import com.example.ui.lyrics.LyricsFragment
 import com.example.ui.personalization.PersonalizationFragment
 import com.example.ui.player.NowPlayingFragment
 import com.example.ui.playlists.PlaylistDetailFragment
@@ -62,6 +63,7 @@ import com.example.ui.search.SearchFragment
 import com.example.ui.settings.SettingsCategoryFragment
 import com.example.ui.settings.SettingsFragment
 import com.example.ui.splash.AuroraSplashController
+import com.example.ui.stats.MusicStatsFragment
 import com.example.ui.video.VideoCollectionDetailFragment
 import com.example.ui.video.VideoPlayerActivity
 import com.example.ui.video.VideosFragment
@@ -528,6 +530,8 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         val isFullScreen = hasBackStack ||
             current is NowPlayingFragment ||
             current is EqualizerFragment ||
+            current is LyricsFragment ||
+            current is MusicStatsFragment ||
             current is SettingsFragment ||
             current is SettingsCategoryFragment ||
             current is PersonalizationFragment
@@ -784,6 +788,14 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                 }
 
                 launch {
+                    viewModel.currentLyrics.collect { doc ->
+                        val showIndicator = !doc.isEmpty &&
+                            viewModel.engineSpec.value.mode != AuroraEngineMode.GAMING_EXTREME
+                        binding.miniLyricsIndicator.visibility = if (showIndicator) View.VISIBLE else View.GONE
+                    }
+                }
+
+                launch {
                     viewModel.safStatusMessage.collect { msg ->
                         Snackbar.make(binding.rootContainer, msg, Snackbar.LENGTH_LONG).show()
                     }
@@ -934,6 +946,14 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
 
     override fun openEqualizerScreen() {
         openSecondaryScreen(EqualizerFragment(), "EQUALIZER")
+    }
+
+    override fun openLyricsScreen() {
+        openSecondaryScreen(LyricsFragment(), LyricsFragment.TAG)
+    }
+
+    override fun openMusicStatsScreen() {
+        openSecondaryScreen(MusicStatsFragment(), MusicStatsFragment.TAG)
     }
 
     override fun openPlaylistDetailScreen(playlistId: Long) {

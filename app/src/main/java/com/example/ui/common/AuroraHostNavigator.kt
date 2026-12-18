@@ -25,6 +25,8 @@ interface AuroraHostNavigator {
     fun openControlCenter()
     fun openNowPlayingScreen()
     fun openEqualizerScreen()
+    fun openLyricsScreen()
+    fun openMusicStatsScreen()
     fun openPlaylistDetailScreen(playlistId: Long)
     fun openVideoCollectionDetailScreen(collectionId: Long)
     fun openVideoPlayer(

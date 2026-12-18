@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.AuroraDao
+import com.example.data.local.ListeningEventEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.TrackStatsEntity
 import com.example.domain.model.Playlist
@@ -9,6 +10,8 @@ import com.example.domain.repository.MusicRepository
 import com.example.library.MediaStoreScanner
 import com.example.performance.GamingModeController
 import com.example.preferences.AuroraPreferences
+import com.example.stats.ListeningDelta
+import com.example.stats.MusicStatsAggregator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,10 @@ class MusicRepositoryImpl(
         val byUri = allTracks.associateBy { it.contentUri }
         stats.mapNotNull { byUri[it.trackUri] }
     }
+
+    override val allTrackStats: Flow<List<TrackStatsEntity>> = dao.observeAllTrackStats()
+
+    override val listeningEvents: Flow<List<ListeningEventEntity>> = dao.observeAllListeningEvents()
 
     override val playlists: Flow<List<Playlist>> = combine(
         dao.observePlaylists(),
@@ -124,6 +131,24 @@ class MusicRepositoryImpl(
                 )
             )
         }
+    }
+
+    override suspend fun recordListeningDelta(delta: ListeningDelta) = withContext(Dispatchers.IO) {
+        if (!delta.isMeaningful) return@withContext
+        val dayEpoch = MusicStatsAggregator.dayEpochForTimestamp(delta.timestampMs)
+        dao.applyListeningDelta(
+            trackUri = delta.trackUri,
+            timestampMs = delta.timestampMs,
+            dayEpoch = dayEpoch,
+            listenedMs = delta.listenedMs,
+            isStarted = delta.isStarted,
+            isCompleted = delta.isCompleted,
+            isPartial = delta.isPartial
+        )
+    }
+
+    override suspend fun getTrackStats(trackUri: String): TrackStatsEntity? = withContext(Dispatchers.IO) {
+        dao.getStatsForTrack(trackUri)
     }
 
     override suspend fun createPlaylist(name: String): Long = withContext(Dispatchers.IO) {

@@ -10,6 +10,7 @@ import com.example.domain.repository.VideoRepository
 import com.example.gaming.AuroraGamingEngine
 import com.example.library.MediaStoreScanner
 import com.example.library.VideoMediaScanner
+import com.example.lyrics.OfflineLyricsRepository
 import com.example.performance.ArtworkCache
 import com.example.performance.GamingModeController
 import com.example.performance.MemoryMonitor
@@ -52,6 +53,8 @@ class AuroraApplication : Application(), ComponentCallbacks2 {
         private set
     lateinit var videoRepository: VideoRepository
         private set
+    lateinit var lyricsRepository: OfflineLyricsRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -91,15 +94,20 @@ class AuroraApplication : Application(), ComponentCallbacks2 {
             preferences = preferences,
             gamingModeController = gamingModeController
         )
+        lyricsRepository = OfflineLyricsRepository(this)
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         artworkCache.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            lyricsRepository.clearCache()
+        }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
         artworkCache.clearAll()
+        lyricsRepository.clearCache()
     }
 }

@@ -9,14 +9,35 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object AuroraPresets {
+    const val MAX_CUSTOM_PRESETS = 12
+    const val CLIPPING_WARNING_SUM_MB = 1_500
+    const val CLIPPING_WARNING_PEAK_MB = 600
+    const val CLIPPING_WARNING_BASS = 600
+
     val all: List<EqualizerPreset> = listOf(
-        EqualizerPreset("flat", "Plano", listOf(0, 0, 0, 0, 0), bassBoost = 0, virtualizer = 0),
+        EqualizerPreset("flat", "Flat", listOf(0, 0, 0, 0, 0), bassBoost = 0, virtualizer = 0),
+        EqualizerPreset("pop", "Pop", listOf(200, 150, -50, 200, 250), bassBoost = 200, virtualizer = 150),
+        EqualizerPreset("rock", "Rock", listOf(400, 150, -150, 250, 400), bassBoost = 300, virtualizer = 180),
+        EqualizerPreset("classical", "Clásica", listOf(250, 100, 0, 150, 300), bassBoost = 100, virtualizer = 250),
+        EqualizerPreset("jazz", "Jazz", listOf(300, 150, -50, 200, 250), bassBoost = 150, virtualizer = 200),
+        EqualizerPreset("bass", "Bass Boost", listOf(500, 300, 0, -100, 100), bassBoost = 550, virtualizer = 120),
+        EqualizerPreset("vocal", "Vocal", listOf(-250, 0, 400, 350, 120), bassBoost = 0, virtualizer = 80),
+        EqualizerPreset("acoustic", "Acústica", listOf(200, 150, 100, 250, 300), bassBoost = 120, virtualizer = 180),
         EqualizerPreset("gaming", "Gaming Clarity", listOf(-200, 100, 350, 450, 200), bassBoost = 150, virtualizer = 250),
-        EqualizerPreset("bass", "Graves Profundos", listOf(550, 350, 0, -100, 100), bassBoost = 650, virtualizer = 150),
-        EqualizerPreset("vocal", "Vocal Nítido", listOf(-250, 0, 450, 400, 150), bassBoost = 0, virtualizer = 100),
-        EqualizerPreset("electronic", "Electrónica", listOf(450, 200, -100, 300, 500), bassBoost = 450, virtualizer = 350),
-        EqualizerPreset("rock", "Rock / Energía", listOf(400, 150, -150, 250, 450), bassBoost = 350, virtualizer = 200)
+        EqualizerPreset("electronic", "Electrónica", listOf(450, 200, -100, 300, 450), bassBoost = 400, virtualizer = 300)
     )
+
+    fun hasClippingRisk(state: EqualizerState): Boolean {
+        if (!state.enabled) return false
+        val positiveSum = state.bandLevelsMb.filter { it > 0 }.sum()
+        val peak = state.bandLevelsMb.maxOrNull() ?: 0
+        return peak >= CLIPPING_WARNING_PEAK_MB && state.bassBoostStrength >= CLIPPING_WARNING_BASS ||
+            positiveSum >= CLIPPING_WARNING_SUM_MB
+    }
+
+    fun sanitizeCustomPresetName(raw: String): String {
+        return raw.replace(Regex("\\s+"), " ").trim().take(28)
+    }
 }
 
 /**

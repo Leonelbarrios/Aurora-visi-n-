@@ -109,6 +109,8 @@ class NowPlayingFragment : Fragment() {
         }
         binding.btnNpTimer.setOnClickListener { showTimerDialog() }
         binding.btnNpAudio.setOnClickListener { showQuickAudioSheet(navigator) }
+        binding.btnNpLyrics.setOnClickListener { navigator?.openLyricsScreen() }
+        binding.npLyricsPreviewRow.setOnClickListener { navigator?.openLyricsScreen() }
         binding.btnNpQueue.setOnClickListener {
             QueueBottomSheetDialogFragment().show(childFragmentManager, "aurora_queue")
         }
@@ -436,13 +438,15 @@ class NowPlayingFragment : Fragment() {
             if (track != null) {
                 menu.add(0, 1, 0, "Agregar a playlist")
                 menu.add(0, 2, 1, "Agregar a cola")
-                menu.add(0, 6, 2, "Ir al álbum")
-                menu.add(0, 7, 3, "Ir al artista")
-                menu.add(0, 3, 4, "Información")
+                menu.add(0, 9, 2, "Ver letra")
+                menu.add(0, 10, 3, "Estadísticas de la pista")
+                menu.add(0, 6, 4, "Ir al álbum")
+                menu.add(0, 7, 5, "Ir al artista")
+                menu.add(0, 3, 6, "Información")
             }
-            menu.add(0, 8, 5, "Volumen y velocidad")
-            menu.add(0, 4, 6, "Ir a Biblioteca")
-            menu.add(0, 5, 7, "Centro de Control AURORA")
+            menu.add(0, 8, 7, "Volumen y velocidad")
+            menu.add(0, 4, 8, "Ir a Biblioteca")
+            menu.add(0, 5, 9, "Centro de Control AURORA")
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> {
@@ -497,10 +501,45 @@ class NowPlayingFragment : Fragment() {
                         showQuickAudioSheet(navigator)
                         true
                     }
+                    9 -> {
+                        navigator?.openLyricsScreen()
+                        true
+                    }
+                    10 -> {
+                        if (track != null) showTrackStatsDialog(track)
+                        true
+                    }
                     else -> false
                 }
             }
             show()
+        }
+    }
+
+    private fun showTrackStatsDialog(track: Track) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val stats = viewModel.getTrackStats(track.contentUri)
+            if (!isAdded || _binding == null) return@launch
+            val message = if (stats == null) {
+                "${track.title}\n\nAún no hay reproducciones registradas para esta pista en este dispositivo."
+            } else {
+                val timeStr = com.example.ui.stats.MusicStatsFragment.formatListeningDuration(stats.totalListeningMs)
+                val favStr = if (stats.isFavorite) "Sí" else "No"
+                buildString {
+                    appendLine(track.title)
+                    appendLine()
+                    appendLine("Reproducciones iniciadas: ${stats.playCount}")
+                    appendLine("Completas (≥80%): ${stats.completedCount}")
+                    appendLine("Parciales (≥5 s): ${stats.partialCount}")
+                    appendLine("Tiempo real escuchado: $timeStr")
+                    append("Favorita: $favStr")
+                }
+            }
+            GlassDialog.builder(requireContext())
+                .setTitle(getString(R.string.stats_track_dialog_title))
+                .setMessage(message)
+                .setPositiveButton(getString(R.string.action_close), null)
+                .show()
         }
     }
 
@@ -516,6 +555,7 @@ class NowPlayingFragment : Fragment() {
                         binding.btnNpEq.glassTier = tier
                         binding.btnNpTimer.glassTier = tier
                         binding.btnNpAudio.glassTier = tier
+                        binding.btnNpLyrics.glassTier = tier
                         binding.btnNpQueue.glassTier = tier
                         binding.btnNpFavorite.glassTier = tier
                         binding.btnNpPrev.glassTier = tier
@@ -531,6 +571,7 @@ class NowPlayingFragment : Fragment() {
                             if (spec.artworkAllowed) View.VISIBLE else View.GONE
                         binding.npArtworkAura.visibility =
                             if (spec.mode == AuroraEngineMode.GAMING_EXTREME) View.GONE else View.VISIBLE
+                        updateLyricsPreview(viewModel.playbackState.value.positionMs)
 
                         applyArtworkStyleAndSpin(
                             style = viewModel.prefs.value.artworkStyle,
@@ -564,6 +605,7 @@ class NowPlayingFragment : Fragment() {
                         binding.btnNpNext.refreshPersonalization()
                         binding.btnNpTimer.refreshPersonalization()
                         binding.btnNpAudio.refreshPersonalization()
+                        binding.btnNpLyrics.refreshPersonalization()
                         binding.btnNpQueue.refreshPersonalization()
                         if (!viewModel.engineSpec.value.dynamicArtworkColors || lastLoadedArtKey == null) {
                             AuroraPersonalizationRuntime.applyBackdrop(
@@ -600,7 +642,11 @@ class NowPlayingFragment : Fragment() {
 
                             bindMetadataAndStatus(pb, track, isFav, eqActive, volPct, spec.artworkAllowed, spec.animationsEnabled)
                             updateArtworkAndAccent(track?.contentUri, track?.artworkUri)
+                            if (spec.mode != AuroraEngineMode.GAMING_EXTREME) {
+                                viewModel.ensureLyricsLoaded(track)
+                            }
                         }
+                        updateLyricsPreview(pb.positionMs)
 
                         if (!isSeeking) {
                             val hasValidDuration = pb.durationMs > 0L
@@ -670,7 +716,40 @@ class NowPlayingFragment : Fragment() {
                         )
                     }
                 }
+
+                launch {
+                    viewModel.currentLyrics.collect {
+                        updateLyricsPreview(viewModel.playbackState.value.positionMs)
+                    }
+                }
             }
+        }
+    }
+
+    private fun updateLyricsPreview(positionMs: Long) {
+        if (_binding == null) return
+        val doc = viewModel.currentLyrics.value
+        val spec = viewModel.engineSpec.value
+        if (isHidden || doc.isEmpty || spec.mode == AuroraEngineMode.GAMING_EXTREME) {
+            binding.npLyricsPreviewRow.visibility = View.GONE
+            return
+        }
+        val lineText = if (doc.isSynced) {
+            val idx = com.example.lyrics.LrcParser.findActiveLineIndex(
+                doc.lines,
+                positionMs,
+                doc.metadata.offsetMs
+            )
+            doc.lines.getOrNull(idx)?.text
+                ?: doc.lines.firstOrNull { it.text.isNotBlank() }?.text
+        } else {
+            doc.lines.firstOrNull { it.text.isNotBlank() }?.text
+        }.orEmpty()
+        if (lineText.isBlank()) {
+            binding.npLyricsPreviewRow.visibility = View.GONE
+        } else {
+            binding.npLyricsPreviewRow.visibility = View.VISIBLE
+            binding.npLyricsPreviewText.text = lineText
         }
     }
 

@@ -375,9 +375,13 @@ class Phase4VideoAndRoomTest {
             helper.close()
         }
 
-        // 2. Open with Room at version 3 using MIGRATION_1_2 & MIGRATION_2_3 (NO destructive fallback!)
+        // 2. Open with Room at version 4 using MIGRATION_1_2, MIGRATION_2_3 & MIGRATION_3_4 (NO destructive fallback!)
         val migratedDb = Room.databaseBuilder(app, AuroraDatabase::class.java, dbName)
-            .addMigrations(AuroraDatabase.MIGRATION_1_2, AuroraDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AuroraDatabase.MIGRATION_1_2,
+                AuroraDatabase.MIGRATION_2_3,
+                AuroraDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 

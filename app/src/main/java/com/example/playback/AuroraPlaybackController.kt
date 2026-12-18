@@ -21,6 +21,8 @@ import com.example.domain.model.Track
 import com.example.performance.GamingModeController
 import com.example.preferences.AuroraPreferences
 import com.example.service.AuroraPlaybackService
+import com.example.stats.ListeningDelta
+import com.example.stats.ListeningSessionTracker
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +65,12 @@ class AuroraPlaybackController(
     private var pollJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var onTrackPlayedCallback: ((Track) -> Unit)? = null
+    private var onListeningDeltaCallback: ((ListeningDelta) -> Unit)? = null
     private var onMusicStartingCallback: (() -> Unit)? = null
+
+    private val listeningTracker = ListeningSessionTracker { delta ->
+        onListeningDeltaCallback?.invoke(delta)
+    }
 
     private var pendingInterruptionPolicy: InterruptionPolicy? = null
     private var pendingBalance: Float? = null
@@ -80,6 +87,10 @@ class AuroraPlaybackController(
 
     fun setOnTrackPlayedListener(listener: (Track) -> Unit) {
         onTrackPlayedCallback = listener
+    }
+
+    fun setOnListeningDeltaListener(listener: (ListeningDelta) -> Unit) {
+        onListeningDeltaCallback = listener
     }
 
     fun setOnMusicStartingListener(listener: () -> Unit) {
@@ -135,6 +146,7 @@ class AuroraPlaybackController(
     }
 
     private fun handleControllerDisconnected(disconnected: MediaController) {
+        listeningTracker.onStopOrDisconnect()
         pollJob?.cancel()
         pollJob = null
         playerListener?.let { listener ->
@@ -254,6 +266,18 @@ class AuroraPlaybackController(
                 if (isPlaying) {
                     onMusicStartingCallback?.invoke()
                 }
+                val currentUri = controller.currentMediaItem?.mediaId ?: _state.value.currentTrack?.contentUri
+                val dur = controller.duration.coerceAtLeast(_state.value.currentTrack?.durationMs ?: 0L)
+                if (currentUri != null) {
+                    listeningTracker.onTrackSelected(
+                        uri = currentUri,
+                        durationMs = dur,
+                        playing = isPlaying,
+                        buffering = controller.playbackState == Player.STATE_BUFFERING
+                    )
+                } else {
+                    listeningTracker.onIsPlayingChanged(isPlaying)
+                }
                 _state.update {
                     it.copy(
                         isPlaying = isPlaying,
@@ -269,14 +293,19 @@ class AuroraPlaybackController(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val ended = playbackState == Player.STATE_ENDED
+                val buffering = playbackState == Player.STATE_BUFFERING
+                val dur = controller.duration.coerceAtLeast(_state.value.currentTrack?.durationMs ?: 0L)
+                listeningTracker.onDurationKnown(dur)
+                listeningTracker.onBufferingChanged(buffering)
                 _state.update {
                     it.copy(
-                        isBuffering = playbackState == Player.STATE_BUFFERING,
+                        isBuffering = buffering,
                         isEnded = ended,
-                        durationMs = controller.duration.coerceAtLeast(it.currentTrack?.durationMs ?: 0L)
+                        durationMs = dur
                     )
                 }
                 if (ended) {
+                    listeningTracker.onTrackEnded()
                     pollJob?.cancel()
                     pollJob = null
                 }
@@ -297,8 +326,18 @@ class AuroraPlaybackController(
                 }
                 val uri = mediaItem?.mediaId
                 val track = uri?.let { trackLookup[it] }
+                val dur = controller.duration.coerceAtLeast(track?.durationMs ?: 0L)
+                listeningTracker.onTrackSelected(
+                    uri = uri,
+                    durationMs = dur,
+                    playing = controller.isPlaying,
+                    buffering = controller.playbackState == Player.STATE_BUFFERING
+                )
                 if (track != null) {
-                    recordTrackPlayedOnce(track)
+                    // Only save last playback here; playCount/listening_events are recorded accurately by ListeningSessionTracker
+                    if (onListeningDeltaCallback == null) {
+                        recordTrackPlayedOnce(track)
+                    }
                     scope.launch(Dispatchers.IO) {
                         preferences.saveLastPlayback(
                             uri = track.contentUri,
@@ -409,6 +448,8 @@ class AuroraPlaybackController(
                 val interval = gamingModeController.config.value.uiPollIntervalMs
                 val pos = controller.currentPosition.coerceAtLeast(0L)
                 val dur = controller.duration.coerceAtLeast(_state.value.currentTrack?.durationMs ?: 0L)
+                listeningTracker.onDurationKnown(dur)
+                listeningTracker.onHeartbeatTick()
                 val cur = _state.value
                 if (cur.positionMs != pos || cur.durationMs != dur) {
                     _state.update { it.copy(positionMs = pos, durationMs = dur) }
@@ -449,7 +490,9 @@ class AuroraPlaybackController(
         controller.setMediaItems(mediaItems, safeIndex, startPositionMs)
         controller.prepare()
         controller.play()
-        recordTrackPlayedOnce(activeTrack)
+        if (onListeningDeltaCallback == null) {
+            recordTrackPlayedOnce(activeTrack)
+        }
         scope.launch(Dispatchers.IO) {
             preferences.saveLastPlayback(
                 uri = activeTrack.contentUri,
@@ -570,6 +613,7 @@ class AuroraPlaybackController(
 
     fun seekTo(positionMs: Long) {
         val safe = positionMs.coerceAtLeast(0L)
+        listeningTracker.onSeek()
         _state.update { it.copy(positionMs = safe, isEnded = false) }
         withConnectedController { controller ->
             controller.seekTo(safe)

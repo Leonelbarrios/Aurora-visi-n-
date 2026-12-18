@@ -243,12 +243,56 @@
                 android:src="@drawable/ic_favorite_border" />
 
             <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_lyrics"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@string/lyrics_cd_open"
+                android:src="@drawable/ic_lyrics" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
                 android:id="@+id/btn_np_queue"
                 android:layout_width="@dimen/aurora_touch_target_min"
                 android:layout_height="@dimen/aurora_touch_target_min"
                 android:layout_marginStart="6dp"
                 android:contentDescription="Abrir cola de reproducción"
                 android:src="@drawable/ic_queue" />
+        </LinearLayout>
+
+        <!-- Compact Live Synced Lyrics Preview Strip (hidden when empty or Gaming Extreme) -->
+        <LinearLayout
+            android:id="@+id/np_lyrics_preview_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_badge_pill_touch"
+            android:clickable="true"
+            android:contentDescription="@string/lyrics_preview_cd"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/aurora_touch_target_min"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_lyrics"
+                app:tint="?attr/auroraColorAccent" />
+
+            <TextView
+                android:id="@+id/np_lyrics_preview_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.Aurora.Caption"
+                android:textColor="?attr/auroraColorTextPrimary" />
         </LinearLayout>
 
         <!-- Clean Seekbar + Tabular Timecodes -->

@@ -20,6 +20,7 @@ import com.example.domain.model.AuroraCornerStyle
 import com.example.domain.model.AuroraRepeatMode
 import com.example.domain.model.AuroraSplashStyle
 import com.example.domain.model.AuroraUiDensity
+import com.example.domain.model.EqualizerPreset
 import com.example.domain.model.GamingProfile
 import com.example.domain.model.InterruptionPolicy
 import com.example.domain.model.NowPlayingArtworkStyle
@@ -86,7 +87,11 @@ data class AuroraPrefsSnapshot(
     val librarySortOrder: String = "RECENT",
     val libraryAlbumsGrid: Boolean = true,
     val libraryArtistsGrid: Boolean = false,
-    val searchHistory: List<String> = emptyList()
+    val searchHistory: List<String> = emptyList(),
+    // Phase 6.4: Offline Lyrics & Custom Equalizer Presets
+    val lyricsTextScale: Float = 1.0f,
+    val manualLyricsUris: Map<String, String> = emptyMap(),
+    val customEqPresets: List<EqualizerPreset> = emptyList()
 )
 
 class AuroraPreferences(private val context: Context) {
@@ -150,6 +155,10 @@ class AuroraPreferences(private val context: Context) {
         val LIBRARY_ALBUMS_GRID = booleanPreferencesKey("library_albums_grid")
         val LIBRARY_ARTISTS_GRID = booleanPreferencesKey("library_artists_grid")
         val SEARCH_HISTORY_JSON = stringPreferencesKey("search_history_json")
+
+        val LYRICS_TEXT_SCALE = floatPreferencesKey("lyrics_text_scale")
+        val MANUAL_LYRICS_URIS_JSON = stringPreferencesKey("manual_lyrics_uris_json")
+        val EQ_CUSTOM_PRESETS_JSON = stringPreferencesKey("eq_custom_presets_json")
     }
 
     private val defaultVisualQuality: VisualQuality by lazy {
@@ -233,7 +242,10 @@ class AuroraPreferences(private val context: Context) {
             librarySortOrder = prefs[Keys.LIBRARY_SORT_ORDER] ?: "RECENT",
             libraryAlbumsGrid = prefs[Keys.LIBRARY_ALBUMS_GRID] ?: true,
             libraryArtistsGrid = prefs[Keys.LIBRARY_ARTISTS_GRID] ?: false,
-            searchHistory = parseSearchHistory(prefs[Keys.SEARCH_HISTORY_JSON])
+            searchHistory = parseSearchHistory(prefs[Keys.SEARCH_HISTORY_JSON]),
+            lyricsTextScale = (prefs[Keys.LYRICS_TEXT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.45f),
+            manualLyricsUris = parseManualLyricsMap(prefs[Keys.MANUAL_LYRICS_URIS_JSON]),
+            customEqPresets = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS_JSON])
         )
     }
 
@@ -632,5 +644,142 @@ class AuroraPreferences(private val context: Context) {
         if (raw.isNullOrBlank()) return listOf(0, 0, 0, 0, 0)
         val parsed = raw.split(",").mapNotNull { it.trim().toIntOrNull() }
         return if (parsed.isEmpty()) listOf(0, 0, 0, 0, 0) else parsed
+    }
+
+    // --- Phase 6.4: Offline Lyrics & Custom Equalizer Presets ---
+    suspend fun setLyricsTextScale(scale: Float) {
+        editPrefs { it[Keys.LYRICS_TEXT_SCALE] = scale.coerceIn(0.85f, 1.45f) }
+    }
+
+    suspend fun setManualLyricsUri(trackUri: String, lrcUri: String) {
+        if (trackUri.isBlank() || lrcUri.isBlank()) return
+        editPrefs { prefs ->
+            val map = LinkedHashMap(parseManualLyricsMap(prefs[Keys.MANUAL_LYRICS_URIS_JSON]))
+            map.remove(trackUri)
+            map[trackUri] = lrcUri
+            while (map.size > MAX_MANUAL_LYRICS_ENTRIES) {
+                val eldest = map.keys.firstOrNull() ?: break
+                map.remove(eldest)
+            }
+            prefs[Keys.MANUAL_LYRICS_URIS_JSON] = encodeManualLyricsMap(map)
+        }
+    }
+
+    suspend fun removeManualLyricsUri(trackUri: String) {
+        editPrefs { prefs ->
+            val map = LinkedHashMap(parseManualLyricsMap(prefs[Keys.MANUAL_LYRICS_URIS_JSON]))
+            if (map.remove(trackUri) != null) {
+                if (map.isEmpty()) prefs.remove(Keys.MANUAL_LYRICS_URIS_JSON)
+                else prefs[Keys.MANUAL_LYRICS_URIS_JSON] = encodeManualLyricsMap(map)
+            }
+        }
+    }
+
+    suspend fun saveCustomEqPreset(preset: EqualizerPreset) {
+        editPrefs { prefs ->
+            val list = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS_JSON]).toMutableList()
+            val idx = list.indexOfFirst { it.id == preset.id }
+            if (idx >= 0) {
+                list[idx] = preset
+            } else {
+                list.add(preset)
+                while (list.size > com.example.playback.AuroraPresets.MAX_CUSTOM_PRESETS) {
+                    list.removeAt(0)
+                }
+            }
+            prefs[Keys.EQ_CUSTOM_PRESETS_JSON] = encodeCustomEqPresets(list)
+        }
+    }
+
+    suspend fun renameCustomEqPreset(presetId: String, newName: String) {
+        val cleanName = com.example.playback.AuroraPresets.sanitizeCustomPresetName(newName)
+        if (cleanName.isEmpty()) return
+        editPrefs { prefs ->
+            val list = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS_JSON]).map {
+                if (it.id == presetId) it.copy(name = cleanName) else it
+            }
+            prefs[Keys.EQ_CUSTOM_PRESETS_JSON] = encodeCustomEqPresets(list)
+        }
+    }
+
+    suspend fun deleteCustomEqPreset(presetId: String) {
+        editPrefs { prefs ->
+            val list = parseCustomEqPresets(prefs[Keys.EQ_CUSTOM_PRESETS_JSON])
+                .filterNot { it.id == presetId }
+            if (list.isEmpty()) {
+                prefs.remove(Keys.EQ_CUSTOM_PRESETS_JSON)
+            } else {
+                prefs[Keys.EQ_CUSTOM_PRESETS_JSON] = encodeCustomEqPresets(list)
+            }
+        }
+    }
+
+    private fun parseManualLyricsMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = org.json.JSONObject(raw)
+            val out = LinkedHashMap<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k)
+                if (k.isNotBlank() && v.isNotBlank()) out[k] = v
+            }
+            out
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeManualLyricsMap(map: Map<String, String>): String {
+        val obj = org.json.JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        return obj.toString()
+    }
+
+    private fun parseCustomEqPresets(raw: String?): List<EqualizerPreset> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until minOf(arr.length(), com.example.playback.AuroraPresets.MAX_CUSTOM_PRESETS)) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id")
+                    val name = obj.optString("name").trim()
+                    val bandsArr = obj.optJSONArray("bands") ?: continue
+                    if (id.isBlank() || name.isBlank()) continue
+                    val bands = List(bandsArr.length()) { idx -> bandsArr.optInt(idx, 0) }
+                    add(
+                        EqualizerPreset(
+                            id = id,
+                            name = name,
+                            bandOffsetsMb = bands,
+                            bassBoost = obj.optInt("bass", 0).coerceIn(0, 1000),
+                            virtualizer = obj.optInt("virt", 0).coerceIn(0, 1000)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeCustomEqPresets(presets: List<EqualizerPreset>): String {
+        val arr = org.json.JSONArray()
+        presets.take(com.example.playback.AuroraPresets.MAX_CUSTOM_PRESETS).forEach { preset ->
+            val bandsArr = org.json.JSONArray()
+            preset.bandOffsetsMb.forEach { bandsArr.put(it) }
+            arr.put(
+                org.json.JSONObject().apply {
+                    put("id", preset.id)
+                    put("name", preset.name)
+                    put("bands", bandsArr)
+                    put("bass", preset.bassBoost)
+                    put("virt", preset.virtualizer)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    companion object {
+        private const val MAX_MANUAL_LYRICS_ENTRIES = 60
     }
 }

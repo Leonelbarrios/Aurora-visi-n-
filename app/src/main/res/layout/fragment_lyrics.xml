@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/lyrics_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_aurora_backdrop"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="16dp">
+
+    <!-- Header: Back · Title/Artist · Source Info · Expand/Compact -->
+    <LinearLayout
+        android:id="@+id/lyrics_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_lyrics_back"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:contentDescription="@string/cd_back"
+            android:src="@drawable/ic_back" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/lyrics_track_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/lyrics_title"
+                android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/lyrics_track_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.Aurora.Caption"
+                android:textColor="?attr/auroraColorTextSecondary" />
+        </LinearLayout>
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_lyrics_source_info"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:contentDescription="@string/lyrics_cd_source_info"
+            android:src="@drawable/ic_info" />
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_lyrics_expand_mode"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/lyrics_cd_toggle_mode"
+            android:src="@drawable/ic_aspect_ratio" />
+    </LinearLayout>
+
+    <!-- Status + Text Size Controls (hidden when expanded reading mode active) -->
+    <LinearLayout
+        android:id="@+id/lyrics_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp">
+
+        <TextView
+            android:id="@+id/lyrics_source_badge"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/lyrics_status_loading"
+            android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+            android:textColor="?attr/auroraColorAccent" />
+
+        <TextView
+            android:id="@+id/btn_lyrics_font_dec"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/lyrics_cd_font_smaller"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="A-"
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/btn_lyrics_font_inc"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/lyrics_cd_font_larger"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="A+"
+            android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+            android:textSize="15sp" />
+
+        <com.example.ui.glass.GlassIconButton
+            android:id="@+id/btn_lyrics_attach_lrc"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:contentDescription="@string/lyrics_cd_attach_lrc"
+            android:src="@drawable/ic_folder" />
+    </LinearLayout>
+
+    <!-- Honest Unsynced / Status Notice Banner -->
+    <TextView
+        android:id="@+id/lyrics_notice_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_badge_pill"
+        android:gravity="center"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:textAppearance="@style/TextAppearance.Aurora.Caption"
+        android:textColor="?attr/auroraColorTextSecondary"
+        android:visibility="gone" />
+
+    <!-- Main Lyrics Scroll Area -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_lyrics_lines"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingVertical="120dp"
+            android:scrollbars="none" />
+
+        <ProgressBar
+            android:id="@+id/lyrics_loading"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/lyrics_empty_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:alpha="0.55"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_lyrics"
+                app:tint="?attr/auroraColorAccent" />
+
+            <TextView
+                android:id="@+id/lyrics_empty_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="@string/lyrics_empty_title"
+                android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/lyrics_empty_desc"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="@string/lyrics_empty_desc"
+                android:textAppearance="@style/TextAppearance.Aurora.Caption"
+                android:textColor="?attr/auroraColorTextSecondary" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_lyrics_empty_pick"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginTop="16dp"
+                app:glassIcon="@drawable/ic_folder"
+                app:glassText="@string/lyrics_action_pick_lrc"
+                app:glassVariant="primary" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Compact Transport Deck (hidden in expanded reading mode) -->
+    <LinearLayout
+        android:id="@+id/lyrics_transport_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_surface_group"
+        android:elevation="@dimen/aurora_elevation_flat"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp">
+
+        <TextView
+            android:id="@+id/lyrics_time_elapsed"
+            android:layout_width="44dp"
+            android:layout_height="wrap_content"
+            android:text="0:00"
+            android:textAppearance="@style/TextAppearance.Aurora.Timecode" />
+
+        <ImageButton
+            android:id="@+id/btn_lyrics_prev"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_prev_track"
+            android:src="@drawable/ic_prev"
+            app:tint="?attr/auroraColorTextPrimary" />
+
+        <ImageButton
+            android:id="@+id/btn_lyrics_play_pause"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:layout_marginHorizontal="8dp"
+            android:background="@drawable/bg_circle_primary"
+            android:contentDescription="@string/np_cd_play"
+            android:src="@drawable/ic_play"
+            app:tint="@color/aurora_soft_white" />
+
+        <ImageButton
+            android:id="@+id/btn_lyrics_next"
+            android:layout_width="@dimen/aurora_touch_target_min"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_next_track"
+            android:src="@drawable/ic_next"
+            app:tint="?attr/auroraColorTextPrimary" />
+
+        <TextView
+            android:id="@+id/lyrics_time_duration"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:text="--:--"
+            android:textAppearance="@style/TextAppearance.Aurora.Timecode" />
+    </LinearLayout>
+</LinearLayout>

@@ -83,6 +83,19 @@
                 android:text="Cuando está apagado o en Gaming Extremo, el DSP entra en bypass sin consumo de CPU."
                 android:textAppearance="@style/TextAppearance.Aurora.Caption" />
 
+            <TextView
+                android:id="@+id/eq_headroom_warning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_glass_error"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="6dp"
+                android:text="@string/eq_headroom_warning"
+                android:textAppearance="@style/TextAppearance.Aurora.Caption"
+                android:textColor="?attr/auroraColorStateWarning"
+                android:visibility="gone" />
+
             <com.example.ui.equalizer.FrequencyCurveView
                 android:id="@+id/eq_frequency_curve"
                 android:layout_width="match_parent"
@@ -113,6 +126,87 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal" />
         </HorizontalScrollView>
+
+        <!-- Custom Presets & Restore Section -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="14dp"
+            android:letterSpacing="0.08"
+            android:text="@string/eq_custom_section"
+            android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+            android:textColor="?attr/auroraColorAccent" />
+
+        <LinearLayout
+            android:id="@+id/eq_custom_actions_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_eq_save_custom"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_weight="1"
+                app:glassIcon="@drawable/ic_add"
+                app:glassText="@string/eq_action_save_custom"
+                app:glassVariant="secondary" />
+
+            <com.example.ui.glass.GlassButton
+                android:id="@+id/btn_eq_restore_prev"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                app:glassIcon="@drawable/ic_restart"
+                app:glassText="@string/eq_action_restore_prev"
+                app:glassVariant="secondary" />
+
+            <com.example.ui.glass.GlassIconButton
+                android:id="@+id/btn_eq_rename_custom"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@string/eq_cd_rename_custom"
+                android:enabled="false"
+                android:src="@drawable/ic_edit" />
+
+            <com.example.ui.glass.GlassIconButton
+                android:id="@+id/btn_eq_delete_custom"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@string/eq_cd_delete_custom"
+                android:enabled="false"
+                android:src="@drawable/ic_delete" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/eq_custom_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/eq_custom_preset_chips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <TextView
+            android:id="@+id/eq_custom_empty_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="6dp"
+            android:text="@string/eq_custom_empty_hint"
+            android:textAppearance="@style/TextAppearance.Aurora.Caption" />
 
         <!-- Frequency Bands Container -->
         <TextView

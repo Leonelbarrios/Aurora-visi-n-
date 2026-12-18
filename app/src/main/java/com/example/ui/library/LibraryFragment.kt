@@ -217,6 +217,7 @@ class LibraryFragment : Fragment() {
             renderCurrentView()
         }
         binding.btnLibrarySort.setOnClickListener { showSortDialog() }
+        binding.btnLibraryStats.setOnClickListener { navigator?.openMusicStatsScreen() }
         binding.btnLibraryMore.setOnClickListener { anchor ->
             showLibraryOverflowMenu(anchor, navigator)
         }
@@ -814,6 +815,7 @@ class LibraryFragment : Fragment() {
                         binding.btnLibrarySearch.glassTier = tier
                         binding.btnLibraryViewToggle.glassTier = tier
                         binding.btnLibrarySort.glassTier = tier
+                        binding.btnLibraryStats.glassTier = tier
                         binding.btnLibraryMore.glassTier = tier
                         binding.libraryEmptyCard.glassTier = tier
                         binding.btnLibraryEmptyAction.glassTier = tier
@@ -833,6 +835,7 @@ class LibraryFragment : Fragment() {
                         binding.btnLibrarySearch.refreshPersonalization()
                         binding.btnLibraryViewToggle.refreshPersonalization()
                         binding.btnLibrarySort.refreshPersonalization()
+                        binding.btnLibraryStats.refreshPersonalization()
                         binding.btnLibraryMore.refreshPersonalization()
                         binding.libraryEmptyCard.refreshPersonalization()
                         binding.btnLibraryEmptyAction.refreshPersonalization()

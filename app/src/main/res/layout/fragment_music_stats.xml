@@ -1,0 +1,349 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/stats_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_aurora_backdrop"
+    android:paddingBottom="32dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.GlassIconButton
+                android:id="@+id/btn_stats_back"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:contentDescription="@string/cd_back"
+                android:src="@drawable/ic_back" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stats_title"
+                    android:textAppearance="@style/TextAppearance.Aurora.DisplayMedium" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stats_subtitle"
+                    android:textAppearance="@style/TextAppearance.Aurora.Caption"
+                    android:textColor="?attr/auroraColorTextSecondary" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Period selector chips -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/stats_period_chips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Summary KPI Grid (Level 1 tonal, 0dp elevation) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_group"
+                android:elevation="@dimen/aurora_elevation_flat"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:id="@+id/stats_kpi_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="—"
+                    android:textAppearance="@style/TextAppearance.Aurora.DisplayMedium"
+                    android:textColor="?attr/auroraColorAccent"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/stats_kpi_time_label"
+                    android:textAppearance="@style/TextAppearance.Aurora.Caption" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_group"
+                android:elevation="@dimen/aurora_elevation_flat"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:id="@+id/stats_kpi_started"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textAppearance="@style/TextAppearance.Aurora.DisplayMedium"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/stats_kpi_started_label"
+                    android:textAppearance="@style/TextAppearance.Aurora.Caption" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_group"
+                android:elevation="@dimen/aurora_elevation_flat"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/stats_kpi_completed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stats_kpi_completed_label"
+                    android:textAppearance="@style/TextAppearance.Aurora.Caption" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_group"
+                android:elevation="@dimen/aurora_elevation_flat"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/stats_kpi_partial"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stats_kpi_partial_label"
+                    android:textAppearance="@style/TextAppearance.Aurora.Caption" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_group"
+                android:elevation="@dimen/aurora_elevation_flat"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/stats_kpi_favorites"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textAppearance="@style/TextAppearance.Aurora.BodyStrong"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stats_kpi_favorites_label"
+                    android:textAppearance="@style/TextAppearance.Aurora.Caption" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Honest data availability note -->
+        <TextView
+            android:id="@+id/stats_honesty_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_badge_pill"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:textAppearance="@style/TextAppearance.Aurora.Caption"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:visibility="gone" />
+
+        <!-- Daily activity chart -->
+        <LinearLayout
+            android:id="@+id/stats_chart_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_surface_group"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.08"
+                android:text="@string/stats_section_daily"
+                android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+                android:textColor="?attr/auroraColorAccent" />
+
+            <com.example.ui.stats.DailyActivityChartView
+                android:id="@+id/stats_daily_chart"
+                android:layout_width="match_parent"
+                android:layout_height="140dp"
+                android:layout_marginTop="8dp"
+                android:contentDescription="@string/stats_section_daily" />
+
+            <TextView
+                android:id="@+id/stats_chart_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:paddingVertical="18dp"
+                android:text="@string/stats_chart_empty"
+                android:textAppearance="@style/TextAppearance.Aurora.Caption"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Empty overall message -->
+        <TextView
+            android:id="@+id/stats_empty_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:padding="20dp"
+            android:text="@string/stats_empty_overall"
+            android:textAppearance="@style/TextAppearance.Aurora.Body"
+            android:textColor="?attr/auroraColorTextSecondary"
+            android:visibility="gone" />
+
+        <!-- Top Tracks -->
+        <TextView
+            android:id="@+id/stats_tracks_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="16dp"
+            android:letterSpacing="0.08"
+            android:text="@string/stats_section_top_tracks"
+            android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+            android:textColor="?attr/auroraColorAccent" />
+
+        <LinearLayout
+            android:id="@+id/stats_top_tracks_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <!-- Top Artists -->
+        <TextView
+            android:id="@+id/stats_artists_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="16dp"
+            android:letterSpacing="0.08"
+            android:text="@string/stats_section_top_artists"
+            android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+            android:textColor="?attr/auroraColorAccent" />
+
+        <LinearLayout
+            android:id="@+id/stats_top_artists_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <!-- Top Albums -->
+        <TextView
+            android:id="@+id/stats_albums_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="16dp"
+            android:letterSpacing="0.08"
+            android:text="@string/stats_section_top_albums"
+            android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+            android:textColor="?attr/auroraColorAccent" />
+
+        <LinearLayout
+            android:id="@+id/stats_top_albums_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <!-- Recent Activity -->
+        <TextView
+            android:id="@+id/stats_recent_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="16dp"
+            android:letterSpacing="0.08"
+            android:text="@string/stats_section_recent"
+            android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+            android:textColor="?attr/auroraColorAccent" />
+
+        <LinearLayout
+            android:id="@+id/stats_recent_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

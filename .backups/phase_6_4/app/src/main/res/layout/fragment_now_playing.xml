@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/now_playing_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_aurora_backdrop"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:id="@+id/now_playing_content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="18dp"
+        android:paddingTop="@dimen/aurora_space_xs"
+        android:paddingBottom="@dimen/aurora_space_sm">
+
+        <!-- Subtle Drag Handle for swipe-to-minimize affordance -->
+        <View
+            android:id="@+id/np_drag_handle"
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_glass_handle"
+            android:contentDescription="@null" />
+
+        <!-- Uncluttered Single-Row Top Bar: Minimize left · Format + Speed center · Overflow right -->
+        <LinearLayout
+            android:id="@+id/np_top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_close"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:contentDescription="Minimizar reproductor"
+                android:src="@drawable/ic_down" />
+
+            <LinearLayout
+                android:id="@+id/np_header_pills"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/aurora_space_xs"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/np_format_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_badge_pill_touch"
+                    android:clickable="true"
+                    android:contentDescription="Estado de formato y ecualizador"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:minHeight="@dimen/aurora_touch_target_min"
+                    android:minWidth="@dimen/aurora_touch_target_min"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="OFFLINE · DSP DIRECTO"
+                    android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+                    android:textColor="?attr/auroraColorAccent" />
+
+                <TextView
+                    android:id="@+id/np_speed_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_badge_pill_touch"
+                    android:clickable="true"
+                    android:contentDescription="Cambiar velocidad de reproducción"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:minHeight="@dimen/aurora_touch_target_min"
+                    android:minWidth="@dimen/aurora_touch_target_min"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="1.0x"
+                    android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+                    android:textColor="?attr/auroraColorTextPrimary" />
+            </LinearLayout>
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_more"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:contentDescription="Opciones de reproducción"
+                android:src="@drawable/ic_more" />
+        </LinearLayout>
+
+        <!-- Compact Inline Playback Error Banner (only visible when PlaybackException occurs) -->
+        <LinearLayout
+            android:id="@+id/np_error_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_glass_error"
+            android:elevation="@dimen/aurora_elevation_flat"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/aurora_space_sm"
+            android:paddingVertical="2dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/np_error_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAppearance="@style/TextAppearance.Aurora.Caption"
+                android:textColor="?attr/auroraColorStateError" />
+
+            <TextView
+                android:id="@+id/btn_np_error_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_row_flat_selector"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="@dimen/aurora_touch_target_min"
+                android:minWidth="@dimen/aurora_touch_target_min"
+                android:paddingHorizontal="10dp"
+                android:text="@string/np_error_retry"
+                android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+                android:textColor="?attr/auroraColorTextPrimary" />
+        </LinearLayout>
+
+        <!-- Dominant Hero Artwork with Atmospheric Aura Glow & Clean Fallback State -->
+        <FrameLayout
+            android:id="@+id/np_artwork_frame"
+            android:layout_width="@dimen/aurora_np_artwork_frame_size"
+            android:layout_height="@dimen/aurora_np_artwork_frame_size"
+            android:layout_marginTop="6dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <View
+                android:id="@+id/np_artwork_aura"
+                android:layout_width="@dimen/aurora_np_artwork_frame_size"
+                android:layout_height="@dimen/aurora_np_artwork_frame_size"
+                android:layout_gravity="center" />
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/np_artwork"
+                android:layout_width="@dimen/aurora_np_artwork_size"
+                android:layout_height="@dimen/aurora_np_artwork_size"
+                android:layout_gravity="center"
+                android:contentDescription="Carátula de reproducción"
+                android:elevation="@dimen/aurora_elevation_modal"
+                android:scaleType="centerCrop"
+                android:src="@drawable/img_aurora_cover"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Aurora.ArtworkLarge" />
+
+            <ImageView
+                android:id="@+id/np_artwork_placeholder"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:elevation="7dp"
+                android:src="@drawable/ic_music_note"
+                android:visibility="gone"
+                app:tint="?attr/auroraColorAccent" />
+
+            <View
+                android:id="@+id/np_vinyl_hub"
+                android:layout_width="@dimen/aurora_np_vinyl_hub_size"
+                android:layout_height="@dimen/aurora_np_vinyl_hub_size"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_circle_glass"
+                android:contentDescription="@null"
+                android:elevation="8dp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Track Title/Artist/Status left + Favorite & Queue right -->
+        <LinearLayout
+            android:id="@+id/np_meta_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/np_meta_block"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/aurora_space_xs"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/np_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="@string/np_title_empty"
+                    android:textAppearance="@style/TextAppearance.Aurora.PlayerTitle" />
+
+                <TextView
+                    android:id="@+id/np_artist_album"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/np_artist_empty"
+                    android:textAppearance="@style/TextAppearance.Aurora.Body"
+                    android:textColor="?attr/auroraColorTextSecondary"
+                    android:textSize="13.5sp" />
+
+                <TextView
+                    android:id="@+id/np_playback_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textAppearance="@style/TextAppearance.Aurora.MicroBadge"
+                    android:textColor="?attr/auroraColorAccent"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_favorite"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:contentDescription="@string/np_cd_favorite_add"
+                android:src="@drawable/ic_favorite_border" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_queue"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="6dp"
+                android:contentDescription="Abrir cola de reproducción"
+                android:src="@drawable/ic_queue" />
+        </LinearLayout>
+
+        <!-- Clean Seekbar + Tabular Timecodes -->
+        <com.example.ui.glass.AuroraGlassSlider
+            android:id="@+id/np_seekbar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/aurora_touch_target_min"
+            android:layout_marginTop="2dp"
+            android:max="1000" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/np_time_elapsed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingTop="2dp"
+                android:text="0:00"
+                android:textAppearance="@style/TextAppearance.Aurora.Timecode" />
+
+            <TextView
+                android:id="@+id/np_sleep_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="2dp"
+                android:textAppearance="@style/TextAppearance.Aurora.Timecode"
+                android:textColor="?attr/auroraColorStateSuccess"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/np_time_remaining"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="top|end"
+                android:minHeight="@dimen/aurora_touch_target_min"
+                android:minWidth="@dimen/aurora_touch_target_min"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:text="-0:00"
+                android:textAppearance="@style/TextAppearance.Aurora.Timecode" />
+        </LinearLayout>
+
+        <!-- Spacious Primary Transport Deck -->
+        <LinearLayout
+            android:id="@+id/np_transport_deck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btn_np_shuffle"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Modo aleatorio"
+                android:src="@drawable/ic_shuffle"
+                app:tint="?attr/auroraColorTextSecondary" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_prev"
+                android:layout_width="@dimen/aurora_touch_target_transport"
+                android:layout_height="@dimen/aurora_touch_target_transport"
+                android:layout_marginStart="@dimen/aurora_space_xs"
+                android:contentDescription="Pista anterior"
+                android:src="@drawable/ic_prev" />
+
+            <ImageButton
+                android:id="@+id/btn_np_play_pause"
+                android:layout_width="@dimen/aurora_touch_target_play_primary"
+                android:layout_height="@dimen/aurora_touch_target_play_primary"
+                android:layout_marginHorizontal="14dp"
+                android:background="@drawable/bg_circle_primary"
+                android:contentDescription="@string/np_cd_play"
+                android:elevation="@dimen/aurora_elevation_chrome"
+                android:src="@drawable/ic_play"
+                app:tint="@color/aurora_soft_white" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_next"
+                android:layout_width="@dimen/aurora_touch_target_transport"
+                android:layout_height="@dimen/aurora_touch_target_transport"
+                android:layout_marginEnd="@dimen/aurora_space_xs"
+                android:contentDescription="Siguiente pista"
+                android:src="@drawable/ic_next" />
+
+            <ImageButton
+                android:id="@+id/btn_np_repeat"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Modo repetición"
+                android:src="@drawable/ic_repeat"
+                app:tint="?attr/auroraColorTextSecondary" />
+        </LinearLayout>
+
+        <!-- Clean Thumb Utility Bar (EQ · Timer · Volume/Audio Deck · Control Center) -->
+        <LinearLayout
+            android:id="@+id/np_bottom_actions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_np_eq"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_weight="1"
+                app:glassIcon="@drawable/ic_equalizer"
+                app:glassText="Ecualizador"
+                app:glassVariant="secondary" />
+
+            <com.example.ui.glass.AuroraGlassButton
+                android:id="@+id/btn_np_timer"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="@dimen/aurora_space_xs"
+                android:layout_weight="1"
+                app:glassIcon="@drawable/ic_timer"
+                app:glassText="Apagado"
+                app:glassVariant="secondary" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_audio"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="@dimen/aurora_space_xs"
+                android:contentDescription="Volumen y velocidad de audio"
+                android:src="@drawable/ic_volume" />
+
+            <com.example.ui.glass.AuroraGlassIconButton
+                android:id="@+id/btn_np_control_center"
+                android:layout_width="@dimen/aurora_touch_target_min"
+                android:layout_height="@dimen/aurora_touch_target_min"
+                android:layout_marginStart="@dimen/aurora_space_xs"
+                android:contentDescription="Abrir Centro de Control AURORA"
+                android:src="@drawable/ic_control_center" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -11,6 +11,7 @@ import com.example.core.SafPermissionHelper
 import com.example.core.SafRegrantOutcome
 import com.example.domain.repository.SafFolderAccessStatus
 import com.example.data.local.AuroraDatabase
+import com.example.data.local.TrackStatsEntity
 import com.example.domain.model.AuroraAccentStyle
 import com.example.domain.model.AuroraBackdropStyle
 import com.example.domain.model.AuroraCornerStyle
@@ -19,6 +20,7 @@ import com.example.domain.model.AuroraUiDensity
 import com.example.domain.model.AlbumGroup
 import com.example.domain.model.ArtistGroup
 import com.example.domain.model.EqualizerPreset
+import com.example.domain.model.EqualizerState
 import com.example.domain.model.FolderGroup
 import com.example.domain.model.GamingProfile
 import com.example.domain.model.GenreGroup
@@ -37,6 +39,10 @@ import com.example.domain.model.VideoItem
 import com.example.domain.model.VideoOrientationMode
 import com.example.domain.model.VideoSortOrder
 import com.example.domain.model.VisualQuality
+import com.example.lyrics.LyricsDocument
+import com.example.stats.MusicStatsAggregator
+import com.example.stats.MusicStatsSummary
+import com.example.stats.StatsPeriod
 import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.gaming.AuroraEngineMode
 import com.example.gaming.AuroraGamingEngine
@@ -45,6 +51,7 @@ import com.example.performance.GamingRuntimeConfig
 import com.example.playback.AuroraPresets
 import com.example.preferences.AuroraPrefsSnapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -112,6 +119,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val gamingEngine = app.gamingEngine
     private val eqManager = app.equalizerManager
     private val memoryMonitor = app.memoryMonitor
+    private val lyricsRepository = app.lyricsRepository
     val artworkCache = app.artworkCache
 
     private val _hasAudioPermission = MutableStateFlow(PermissionHelper.hasAudioPermission(application))
@@ -165,6 +173,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val playlists: StateFlow<List<Playlist>> = repository.playlists
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Phase 6.4: Offline Lyrics State ---
+    private val _currentLyrics = MutableStateFlow(LyricsDocument.empty())
+    val currentLyrics: StateFlow<LyricsDocument> = _currentLyrics.asStateFlow()
+
+    private val _lyricsLoading = MutableStateFlow(false)
+    val lyricsLoading: StateFlow<Boolean> = _lyricsLoading.asStateFlow()
+
+    private var lyricsLoadJob: Job? = null
+    private var lastLyricsRequestKey: String? = null
+
+    // --- Phase 6.4: Real Listening Stats State ---
+    private val _statsPeriod = MutableStateFlow(StatsPeriod.LAST_30_DAYS)
+    val statsPeriod: StateFlow<StatsPeriod> = _statsPeriod.asStateFlow()
+
+    val statsSummary: StateFlow<MusicStatsSummary> = combine(
+        _statsPeriod,
+        allTracks,
+        repository.allTrackStats,
+        repository.listeningEvents
+    ) { period, tracks, stats, events ->
+        MusicStatsAggregator.compute(
+            period = period,
+            allTracks = tracks,
+            allStats = stats,
+            events = events
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            MusicStatsSummary(period = StatsPeriod.LAST_30_DAYS)
+        )
+
+    // --- Phase 6.4: Equalizer Restore Snapshot ---
+    private var previousEqSnapshot: EqualizerState? = null
+    private val _canRestorePreviousEq = MutableStateFlow(false)
+    val canRestorePreviousEq: StateFlow<Boolean> = _canRestorePreviousEq.asStateFlow()
 
     // --- Video State Flows ---
     val isScanningVideos: StateFlow<Boolean> = videoRepository.isScanning
@@ -459,6 +505,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playback.setOnTrackPlayedListener { track ->
             viewModelScope.launch {
                 repository.recordTrackPlayed(track)
+            }
+        }
+        playback.setOnListeningDeltaListener { delta ->
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.recordListeningDelta(delta)
             }
         }
 
@@ -983,6 +1034,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             eqManager.applyConfig(eqState.value.copy(enabled = false))
             playback.syncBalance(0f)
             playback.syncSkipSilence(false)
+            lyricsRepository.clearCache()
         } else {
             eqManager.applyConfig(
                 eqState.value.copy(
@@ -1116,6 +1168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectEqPreset(preset: EqualizerPreset) {
         val current = eqState.value
+        capturePreviousEqSnapshot(current)
         val bands = List(current.bandLevelsMb.size) { idx ->
             preset.bandOffsetsMb.getOrElse(idx) { 0 }.coerceIn(current.minLevelMb, current.maxLevelMb)
         }
@@ -1172,6 +1225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetEqualizer() {
         val current = eqState.value
+        capturePreviousEqSnapshot(current)
         val zeroBands = List(current.bandLevelsMb.size) { 0 }
         saveAndApplyEq(
             current.copy(
@@ -1182,6 +1236,150 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 balance = 0f
             )
         )
+    }
+
+    private fun capturePreviousEqSnapshot(snapshot: EqualizerState) {
+        previousEqSnapshot = snapshot.copy(bandLevelsMb = snapshot.bandLevelsMb.toList())
+        _canRestorePreviousEq.value = true
+    }
+
+    fun restorePreviousEqualizer(): Boolean {
+        val snap = previousEqSnapshot ?: return false
+        val current = eqState.value
+        previousEqSnapshot = current.copy(bandLevelsMb = current.bandLevelsMb.toList())
+        _canRestorePreviousEq.value = true
+        saveAndApplyEq(
+            current.copy(
+                enabled = snap.enabled,
+                activePresetId = snap.activePresetId,
+                bandLevelsMb = snap.bandLevelsMb.take(current.bandLevelsMb.size).let { list ->
+                    if (list.size == current.bandLevelsMb.size) list
+                    else List(current.bandLevelsMb.size) { idx -> list.getOrElse(idx) { 0 } }
+                },
+                bassBoostStrength = snap.bassBoostStrength,
+                virtualizerStrength = snap.virtualizerStrength,
+                balance = snap.balance
+            )
+        )
+        return true
+    }
+
+    fun saveCustomEqPreset(name: String) {
+        val clean = AuroraPresets.sanitizeCustomPresetName(name)
+        if (clean.isEmpty()) return
+        val current = eqState.value
+        val preset = EqualizerPreset(
+            id = "custom_${System.currentTimeMillis()}",
+            name = clean,
+            bandOffsetsMb = current.bandLevelsMb.toList(),
+            bassBoost = current.bassBoostStrength,
+            virtualizer = current.virtualizerStrength
+        )
+        saveAndApplyEq(current.copy(activePresetId = preset.id))
+        viewModelScope.launch {
+            preferences.saveCustomEqPreset(preset)
+        }
+    }
+
+    fun renameCustomEqPreset(presetId: String, newName: String) {
+        val clean = AuroraPresets.sanitizeCustomPresetName(newName)
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            preferences.renameCustomEqPreset(presetId, clean)
+        }
+    }
+
+    fun deleteCustomEqPreset(presetId: String) {
+        if (eqState.value.activePresetId == presetId) {
+            saveAndApplyEq(eqState.value.copy(activePresetId = "custom"))
+        }
+        viewModelScope.launch {
+            preferences.deleteCustomEqPreset(presetId)
+        }
+    }
+
+    // --- Phase 6.4: Offline Lyrics Actions ---
+    fun ensureLyricsLoaded(track: Track?, force: Boolean = false) {
+        if (track == null) {
+            lyricsLoadJob?.cancel()
+            lastLyricsRequestKey = null
+            _lyricsLoading.value = false
+            _currentLyrics.value = LyricsDocument.empty()
+            return
+        }
+        val manualUri = prefs.value.manualLyricsUris[track.contentUri]
+        val requestKey = "${track.contentUri}|${manualUri.orEmpty()}"
+        if (!force && lastLyricsRequestKey == requestKey && !_lyricsLoading.value) {
+            return
+        }
+        lastLyricsRequestKey = requestKey
+        if (!force) {
+            lyricsRepository.peekCachedLyrics(track.contentUri, manualUri)?.let { cached ->
+                _lyricsLoading.value = false
+                _currentLyrics.value = cached
+                return
+            }
+        }
+        lyricsLoadJob?.cancel()
+        _lyricsLoading.value = true
+        lyricsLoadJob = viewModelScope.launch {
+            val loaded = lyricsRepository.loadLyricsForTrack(track, manualUri)
+            if (lastLyricsRequestKey == requestKey) {
+                _currentLyrics.value = loaded
+                _lyricsLoading.value = false
+            }
+        }
+    }
+
+    fun attachManualLyricsForTrack(trackUri: String, lrcUri: String) {
+        lyricsRepository.invalidateTrack(trackUri)
+        viewModelScope.launch {
+            preferences.setManualLyricsUri(trackUri, lrcUri)
+            val currentTrack = playbackState.value.currentTrack
+            if (currentTrack?.contentUri == trackUri) {
+                val requestKey = "$trackUri|$lrcUri"
+                lastLyricsRequestKey = requestKey
+                _lyricsLoading.value = true
+                val loaded = lyricsRepository.loadLyricsForTrack(currentTrack, lrcUri)
+                if (lastLyricsRequestKey == requestKey) {
+                    _currentLyrics.value = loaded
+                    _lyricsLoading.value = false
+                }
+            }
+        }
+    }
+
+    fun removeManualLyricsForTrack(trackUri: String) {
+        lyricsRepository.invalidateTrack(trackUri)
+        viewModelScope.launch {
+            preferences.removeManualLyricsUri(trackUri)
+            val currentTrack = playbackState.value.currentTrack
+            if (currentTrack?.contentUri == trackUri) {
+                val requestKey = "$trackUri|"
+                lastLyricsRequestKey = requestKey
+                _lyricsLoading.value = true
+                val loaded = lyricsRepository.loadLyricsForTrack(currentTrack, null)
+                if (lastLyricsRequestKey == requestKey) {
+                    _currentLyrics.value = loaded
+                    _lyricsLoading.value = false
+                }
+            }
+        }
+    }
+
+    fun setLyricsTextScale(scale: Float) {
+        viewModelScope.launch {
+            preferences.setLyricsTextScale(scale)
+        }
+    }
+
+    // --- Phase 6.4: Listening Stats Actions ---
+    fun setStatsPeriod(period: StatsPeriod) {
+        _statsPeriod.value = period
+    }
+
+    suspend fun getTrackStats(trackUri: String): TrackStatsEntity? {
+        return repository.getTrackStats(trackUri)
     }
 
     fun setUiBrightness(brightness: Float) {
@@ -1231,5 +1429,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun getAvailablePresets(): List<EqualizerPreset> = AuroraPresets.all
+    fun getAvailablePresets(): List<EqualizerPreset> =
+        AuroraPresets.all + prefs.value.customEqPresets
 }

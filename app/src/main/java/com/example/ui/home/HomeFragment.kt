@@ -334,6 +334,7 @@ class HomeFragment : Fragment() {
         binding.chipHomeFolders.setOnClickListener { navigator?.openLibraryFolders() }
         binding.chipHomePlaylists.setOnClickListener { navigator?.openPlaylistsScreen() }
         binding.chipHomeVideos.setOnClickListener { navigator?.openVideosScreen() }
+        binding.chipHomeStats.setOnClickListener { navigator?.openMusicStatsScreen() }
 
         binding.homeSafRevokedBanner.setOnClickListener {
             val first = viewModel.revokedVideoSafFolders.value.firstOrNull()
@@ -373,6 +374,7 @@ class HomeFragment : Fragment() {
                         binding.chipHomeFolders.glassTier = tier
                         binding.chipHomePlaylists.glassTier = tier
                         binding.chipHomeVideos.glassTier = tier
+                        binding.chipHomeStats.glassTier = tier
 
                         recentAdapter.allowArtwork = spec.artworkAllowed
                         recentAdapter.glassTier = tier
@@ -410,6 +412,7 @@ class HomeFragment : Fragment() {
                         binding.chipHomeFolders.refreshPersonalization()
                         binding.chipHomePlaylists.refreshPersonalization()
                         binding.chipHomeVideos.refreshPersonalization()
+                        binding.chipHomeStats.refreshPersonalization()
                         updateContinueCard()
                     }
                 }

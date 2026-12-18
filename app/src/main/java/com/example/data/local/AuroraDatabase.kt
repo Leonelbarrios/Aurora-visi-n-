@@ -51,7 +51,28 @@ data class TrackStatsEntity(
     @PrimaryKey val trackUri: String,
     val isFavorite: Boolean = false,
     val playCount: Int = 0,
-    val lastPlayedAtMs: Long = 0L
+    val lastPlayedAtMs: Long = 0L,
+    val totalListeningMs: Long = 0L,
+    val completedCount: Int = 0,
+    val partialCount: Int = 0
+)
+
+@Entity(
+    tableName = "listening_events",
+    indices = [
+        Index(value = ["dayEpoch"], name = "index_listening_events_dayEpoch"),
+        Index(value = ["trackUri"], name = "index_listening_events_trackUri")
+    ]
+)
+data class ListeningEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val trackUri: String,
+    val dayEpoch: Long,
+    val playedAtMs: Long,
+    val listenedMs: Long,
+    val isStarted: Boolean,
+    val isCompleted: Boolean,
+    val isPartial: Boolean
 )
 
 @Entity(tableName = "video_history")
@@ -164,11 +185,70 @@ interface AuroraDao {
     @Query("SELECT * FROM track_stats WHERE lastPlayedAtMs > 0 ORDER BY lastPlayedAtMs DESC LIMIT 30")
     fun observeRecentlyPlayed(): Flow<List<TrackStatsEntity>>
 
+    @Query("SELECT * FROM track_stats")
+    fun observeAllTrackStats(): Flow<List<TrackStatsEntity>>
+
     @Query("SELECT * FROM track_stats WHERE trackUri = :trackUri LIMIT 1")
     suspend fun getStatsForTrack(trackUri: String): TrackStatsEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTrackStats(stats: TrackStatsEntity)
+
+    @Query("SELECT * FROM listening_events WHERE dayEpoch >= :minDayEpoch ORDER BY playedAtMs DESC")
+    fun observeListeningEventsSince(minDayEpoch: Long): Flow<List<ListeningEventEntity>>
+
+    @Query("SELECT * FROM listening_events ORDER BY playedAtMs DESC LIMIT 5000")
+    fun observeAllListeningEvents(): Flow<List<ListeningEventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertListeningEvent(event: ListeningEventEntity)
+
+    @Transaction
+    suspend fun applyListeningDelta(
+        trackUri: String,
+        timestampMs: Long,
+        dayEpoch: Long,
+        listenedMs: Long,
+        isStarted: Boolean,
+        isCompleted: Boolean,
+        isPartial: Boolean
+    ) {
+        val current = getStatsForTrack(trackUri)
+        val safeMs = listenedMs.coerceAtLeast(0L)
+        val updated = if (current == null) {
+            TrackStatsEntity(
+                trackUri = trackUri,
+                isFavorite = false,
+                playCount = if (isStarted) 1 else 0,
+                lastPlayedAtMs = if (isStarted || safeMs > 0L) timestampMs else 0L,
+                totalListeningMs = safeMs,
+                completedCount = if (isCompleted) 1 else 0,
+                partialCount = if (isPartial) 1 else 0
+            )
+        } else {
+            current.copy(
+                playCount = current.playCount + if (isStarted) 1 else 0,
+                lastPlayedAtMs = if (isStarted || safeMs > 0L) maxOf(current.lastPlayedAtMs, timestampMs) else current.lastPlayedAtMs,
+                totalListeningMs = current.totalListeningMs + safeMs,
+                completedCount = current.completedCount + if (isCompleted) 1 else 0,
+                partialCount = current.partialCount + if (isPartial) 1 else 0
+            )
+        }
+        upsertTrackStats(updated)
+        if (isStarted || isCompleted || isPartial || safeMs >= 1_000L) {
+            insertListeningEvent(
+                ListeningEventEntity(
+                    trackUri = trackUri,
+                    dayEpoch = dayEpoch,
+                    playedAtMs = timestampMs,
+                    listenedMs = safeMs,
+                    isStarted = isStarted,
+                    isCompleted = isCompleted,
+                    isPartial = isPartial
+                )
+            )
+        }
+    }
 
     // --- Video History & Favorites ---
     @Query("SELECT * FROM video_history ORDER BY lastPlayedAtMs DESC")
@@ -277,11 +357,12 @@ interface AuroraDao {
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
         TrackStatsEntity::class,
+        ListeningEventEntity::class,
         VideoHistoryEntity::class,
         VideoCollectionEntity::class,
         VideoCollectionItemEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AuroraDatabase : RoomDatabase() {
@@ -397,6 +478,35 @@ abstract class AuroraDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Non-destructive incremental columns on track_stats: preserves all existing rows
+                db.execSQL("ALTER TABLE `track_stats` ADD COLUMN `totalListeningMs` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `track_stats` ADD COLUMN `completedCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `track_stats` ADD COLUMN `partialCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `listening_events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `trackUri` TEXT NOT NULL,
+                        `dayEpoch` INTEGER NOT NULL,
+                        `playedAtMs` INTEGER NOT NULL,
+                        `listenedMs` INTEGER NOT NULL,
+                        `isStarted` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `isPartial` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_listening_events_dayEpoch` ON `listening_events` (`dayEpoch`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_listening_events_trackUri` ON `listening_events` (`trackUri`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AuroraDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -404,7 +514,7 @@ abstract class AuroraDatabase : RoomDatabase() {
                     AuroraDatabase::class.java,
                     "aurora_music.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }
