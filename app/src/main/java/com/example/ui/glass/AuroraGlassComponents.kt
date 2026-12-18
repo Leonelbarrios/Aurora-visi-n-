@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.AppCompatImageButton
 import androidx.appcompat.widget.AppCompatSeekBar
@@ -660,6 +661,27 @@ open class GlassSlider @JvmOverloads constructor(
         progressTintList = ColorStateList.valueOf(ContextCompat.getColor(context, colorRes))
     }
 
+    fun applyDynamicTint(
+        @ColorInt accentColor: Int,
+        @ColorInt thumbColor: Int? = null,
+        @ColorInt trackBgColor: Int? = null
+    ) {
+        progressTintList = ColorStateList.valueOf(accentColor)
+        thumbColor?.let { thumbTintList = ColorStateList.valueOf(it) }
+        trackBgColor?.let { progressBackgroundTintList = ColorStateList.valueOf(it) }
+    }
+
+    fun resetThemeTint() {
+        val accent = AuroraThemeColors.resolve(context, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
+        progressTintList = ColorStateList.valueOf(accent)
+        progressBackgroundTintList = ColorStateList.valueOf(
+            AuroraThemeColors.resolve(context, R.attr.auroraColorBorder, R.color.aurora_glass_border)
+        )
+        thumbTintList = ColorStateList.valueOf(
+            AuroraThemeColors.resolve(context, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+        )
+    }
+
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
         alpha = if (enabled) 1f else 0.45f
@@ -772,6 +794,11 @@ open class GlassMiniPlayer @JvmOverloads constructor(
             AuroraGlassTier.PREMIUM -> R.drawable.bg_liquid_glass_card
             AuroraGlassTier.GAMING_BALANCED -> R.drawable.bg_glass_balanced
             AuroraGlassTier.GAMING_EXTREME -> R.drawable.bg_liquid_glass_solid
+        }
+        elevation = when (glassTier) {
+            AuroraGlassTier.PREMIUM -> resources.getDimension(R.dimen.aurora_elevation_chrome)
+            AuroraGlassTier.GAMING_BALANCED -> resources.getDimension(R.dimen.aurora_elevation_hero)
+            AuroraGlassTier.GAMING_EXTREME -> resources.getDimension(R.dimen.aurora_elevation_flat)
         }
         AuroraPersonalizationRuntime.applyGlassBackground(
             view = this,

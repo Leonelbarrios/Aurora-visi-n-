@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spacing Scale (Base 4dp / Grid 8dp) -->
+    <dimen name="aurora_space_xxs">4dp</dimen>
+    <dimen name="aurora_space_xs">8dp</dimen>
+    <dimen name="aurora_space_sm">12dp</dimen>
+    <dimen name="aurora_space_md">16dp</dimen>
+    <dimen name="aurora_space_lg">24dp</dimen>
+    <dimen name="aurora_space_xl">32dp</dimen>
+
+    <!-- Surface & Component Corner Radii -->
+    <dimen name="aurora_radius_artwork_row">10dp</dimen>
+    <dimen name="aurora_radius_artwork_grid">12dp</dimen>
+    <dimen name="aurora_radius_row">14dp</dimen>
+    <dimen name="aurora_radius_group">16dp</dimen>
+    <dimen name="aurora_radius_card">22dp</dimen>
+    <dimen name="aurora_radius_hero">24dp</dimen>
+    <dimen name="aurora_radius_sheet">24dp</dimen>
+    <dimen name="aurora_radius_pill">999dp</dimen>
+
+    <!-- Borders & Elevations (5-Level Surface Hierarchy) -->
+    <dimen name="aurora_border_thin">1dp</dimen>
+    <dimen name="aurora_elevation_flat">0dp</dimen>
+    <dimen name="aurora_elevation_hero">2dp</dimen>
+    <dimen name="aurora_elevation_chrome">4dp</dimen>
+    <dimen name="aurora_elevation_modal">6dp</dimen>
+
+    <!-- Touch Targets & Ergonomics -->
+    <dimen name="aurora_touch_target_min">48dp</dimen>
+    <dimen name="aurora_touch_target_transport">50dp</dimen>
+    <dimen name="aurora_touch_target_play_primary">68dp</dimen>
+    <dimen name="aurora_nav_bar_height">64dp</dimen>
+    <dimen name="aurora_row_artwork_size">46dp</dimen>
+    <dimen name="aurora_mini_artwork_size">42dp</dimen>
+</resources>

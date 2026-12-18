@@ -1,15 +1,22 @@
 package com.example
 
 import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -17,6 +24,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -84,6 +92,11 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     private var sysBarsBottom: Int = 0
     private var lastIsFullScreen: Boolean = false
     private var lastMiniRenderKey: String? = null
+    private var lastMiniTrackUri: String? = null
+    private var lastMiniPaletteKey: String? = null
+    private var lastShownErrorMessage: String? = null
+    private var miniPaletteJob: kotlinx.coroutines.Job? = null
+    private var miniTransitionAnimator: ValueAnimator? = null
     private val splashController = AuroraSplashController()
     private var pendingOpenVideoJob: kotlinx.coroutines.Job? = null
     private var pendingVideoSafRegrantExpectedUri: String? = null
@@ -246,14 +259,30 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
 
     override fun onStop() {
         super.onStop()
+        cancelMiniPlayerMotion()
         viewModel.onBackground()
     }
 
     override fun onDestroy() {
+        cancelMiniPlayerMotion()
         if (::binding.isInitialized) {
             splashController.cancel(binding.splashOverlay)
         }
         super.onDestroy()
+    }
+
+    private fun cancelMiniPlayerMotion() {
+        miniPaletteJob?.cancel()
+        miniPaletteJob = null
+        miniTransitionAnimator?.cancel()
+        miniTransitionAnimator = null
+        if (::binding.isInitialized) {
+            binding.miniPlayerCard.animate().cancel()
+            binding.miniPlayerCard.alpha = 1f
+            binding.miniPlayerCard.translationY = 0f
+            binding.miniMetaBlock.alpha = 1f
+            binding.miniMetaBlock.translationY = 0f
+        }
     }
 
     private fun resolveStyleForTheme(theme: ThemePreference): Int {
@@ -347,9 +376,15 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         binding.miniNext.setOnClickListener { viewModel.nextTrack() }
         binding.miniPlayerCard.setOnClickListener { openNowPlayingScreen() }
 
+        var swipeHandled = false
         val detector = GestureDetector(
             this,
             object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean {
+                    swipeHandled = false
+                    return false
+                }
+
                 override fun onFling(
                     e1: MotionEvent?,
                     e2: MotionEvent,
@@ -360,6 +395,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                     val dx = e2.x - start.x
                     val dy = e2.y - start.y
                     if (abs(dx) > abs(dy) && abs(dx) > 80f) {
+                        swipeHandled = true
                         if (dx < 0) viewModel.nextTrack() else viewModel.previousTrack()
                         return true
                     }
@@ -367,7 +403,16 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                 }
             }
         )
-        binding.miniPlayerCard.setOnTouchListener { _, event -> detector.onTouchEvent(event) }
+        binding.miniPlayerCard.setOnTouchListener { v, event ->
+            val consumed = detector.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP && swipeHandled) {
+                swipeHandled = false
+                v.isPressed = false
+                true
+            } else {
+                consumed
+            }
+        }
     }
 
     /**
@@ -501,7 +546,32 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         val pb = viewModel.playbackState.value
         val hasTrack = pb.currentTrack != null
         val shouldShow = !full && hasTrack && (currentTab != TopTab.VIDEOS || pb.isPlaying)
-        binding.miniPlayerCard.visibility = if (shouldShow) View.VISIBLE else View.GONE
+        val wasVisible = binding.miniPlayerCard.visibility == View.VISIBLE
+        if (shouldShow && !wasVisible) {
+            binding.miniPlayerCard.animate().cancel()
+            binding.miniPlayerCard.visibility = View.VISIBLE
+            if (viewModel.engineSpec.value.animationsEnabled &&
+                AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(this)
+            ) {
+                val shift = ArtworkBinder.dp(this, 8).toFloat()
+                binding.miniPlayerCard.alpha = 0f
+                binding.miniPlayerCard.translationY = shift
+                binding.miniPlayerCard.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(180L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            } else {
+                binding.miniPlayerCard.alpha = 1f
+                binding.miniPlayerCard.translationY = 0f
+            }
+        } else if (!shouldShow && wasVisible) {
+            binding.miniPlayerCard.animate().cancel()
+            binding.miniPlayerCard.alpha = 1f
+            binding.miniPlayerCard.translationY = 0f
+            binding.miniPlayerCard.visibility = View.GONE
+        }
     }
 
     private fun applyRootBackdrop(
@@ -594,20 +664,55 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                 launch {
                     viewModel.playbackState.collect { pb ->
                         updateMiniPlayerVisibility()
+                        val spec = viewModel.engineSpec.value
+                        val allowArt = spec.artworkAllowed
+                        val showArt = viewModel.prefs.value.miniArtworkVisible && allowArt
+                        binding.miniArtwork.visibility = if (showArt) View.VISIBLE else View.GONE
                         val track = pb.currentTrack
                         if (track != null) {
-                            val allowArt = viewModel.engineSpec.value.artworkAllowed
                             val isFav = track.contentUri in viewModel.favoriteUris.value
-                            val renderKey = "${track.contentUri}|${track.artworkUri}|${pb.isPlaying}|$isFav|$allowArt"
+                            val renderKey = "${track.contentUri}|${track.artworkUri}|${track.title}|${track.artist}|" +
+                                "${pb.isPlaying}|${pb.isBuffering}|${pb.isEnded}|${pb.isServiceConnected}|" +
+                                "$isFav|$showArt|${spec.mode}|${spec.dynamicArtworkColors}"
                             if (lastMiniRenderKey != renderKey) {
                                 lastMiniRenderKey = renderKey
-                                binding.miniTitle.text = track.title
-                                binding.miniArtist.text = track.artist
+                                val trackChanged = lastMiniTrackUri != null && lastMiniTrackUri != track.contentUri
+                                if (trackChanged && spec.animationsEnabled &&
+                                    AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(this@MainActivity)
+                                ) {
+                                    animateMiniTrackSwap()
+                                }
+                                lastMiniTrackUri = track.contentUri
+
+                                val cleanTitle = sanitizeMiniLabel(track.title)
+                                    .ifEmpty { getString(R.string.np_unknown_title) }
+                                val cleanArtist = sanitizeMiniLabel(track.artist)
+                                    .ifEmpty { getString(R.string.np_unknown_artist) }
+                                binding.miniTitle.text = cleanTitle
+                                binding.miniArtist.text = when {
+                                    !pb.isServiceConnected ->
+                                        "${getString(R.string.mini_status_disconnected)} · $cleanArtist"
+                                    pb.isBuffering ->
+                                        "${getString(R.string.mini_status_buffering)} · $cleanArtist"
+                                    pb.isEnded ->
+                                        "${getString(R.string.mini_status_ended)} · $cleanArtist"
+                                    else -> cleanArtist
+                                }
+                                binding.miniPlayerCard.contentDescription = "$cleanTitle, $cleanArtist"
+
                                 binding.miniPlayPause.setImageResource(
                                     if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
                                 )
+                                binding.miniPlayPause.contentDescription = getString(
+                                    if (pb.isPlaying) R.string.np_cd_pause else R.string.np_cd_play
+                                )
+
+                                binding.miniFavorite.isSelected = isFav
                                 binding.miniFavorite.setImageResource(
                                     if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                                )
+                                binding.miniFavorite.contentDescription = getString(
+                                    if (isFav) R.string.np_cd_favorite_remove else R.string.np_cd_favorite_add
                                 )
                                 binding.miniFavorite.setColorFilter(
                                     AuroraThemeColors.resolve(
@@ -621,19 +726,37 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                                     trackUri = track.contentUri,
                                     artworkUri = track.artworkUri,
                                     artworkCache = viewModel.artworkCache,
-                                    allowArtwork = allowArt,
-                                    targetPx = 120
+                                    allowArtwork = showArt,
+                                    targetPx = MINI_ARTWORK_PX
+                                )
+                                updateMiniDynamicAccent(
+                                    trackUri = track.contentUri,
+                                    artworkUri = track.artworkUri,
+                                    allowDynamic = spec.dynamicArtworkColors && showArt
                                 )
                             }
-                            val dur = pb.durationMs.coerceAtLeast(1L)
-                            binding.miniProgress.progress =
-                                ((pb.positionMs * 1000L) / dur).toInt().coerceIn(0, 1000)
+                            binding.miniProgress.progress = if (pb.durationMs > 0L) {
+                                ((pb.positionMs.coerceIn(0L, pb.durationMs) * 1000L) / pb.durationMs)
+                                    .toInt().coerceIn(0, 1000)
+                            } else {
+                                0
+                            }
                         } else {
                             lastMiniRenderKey = null
+                            lastMiniTrackUri = null
+                            lastMiniPaletteKey = null
+                            resetMiniDynamicAccent()
                         }
-                        pb.errorMessage?.let { msg ->
-                            Snackbar.make(binding.rootContainer, msg, Snackbar.LENGTH_SHORT).show()
-                            viewModel.clearPlaybackError()
+
+                        val errMsg = pb.errorMessage
+                        if (errMsg.isNullOrBlank()) {
+                            lastShownErrorMessage = null
+                        } else if (errMsg != lastShownErrorMessage) {
+                            lastShownErrorMessage = errMsg
+                            val topFrag = supportFragmentManager.findFragmentById(R.id.fragment_container)
+                            if (topFrag !is NowPlayingFragment) {
+                                Snackbar.make(binding.rootContainer, errMsg, Snackbar.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -642,8 +765,12 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
                     viewModel.favoriteUris.collect { favs ->
                         val track = viewModel.playbackState.value.currentTrack ?: return@collect
                         val isFav = track.contentUri in favs
+                        binding.miniFavorite.isSelected = isFav
                         binding.miniFavorite.setImageResource(
                             if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                        )
+                        binding.miniFavorite.contentDescription = getString(
+                            if (isFav) R.string.np_cd_favorite_remove else R.string.np_cd_favorite_add
                         )
                         binding.miniFavorite.setColorFilter(
                             AuroraThemeColors.resolve(
@@ -868,6 +995,98 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
         }
     }
 
+    private fun sanitizeMiniLabel(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw.replace(Regex("[\\p{Cntrl}&&[^\n\t]]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun animateMiniTrackSwap() {
+        miniTransitionAnimator?.cancel()
+        val shiftPx = ArtworkBinder.dp(this, 6).toFloat()
+        binding.miniMetaBlock.alpha = 0.72f
+        binding.miniMetaBlock.translationY = shiftPx
+        miniTransitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 170L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                binding.miniMetaBlock.alpha = 0.72f + (0.28f * f)
+                binding.miniMetaBlock.translationY = shiftPx * (1f - f)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    binding.miniMetaBlock.alpha = 1f
+                    binding.miniMetaBlock.translationY = 0f
+                }
+            })
+            start()
+        }
+    }
+
+    private fun updateMiniDynamicAccent(trackUri: String, artworkUri: String?, allowDynamic: Boolean) {
+        if (!allowDynamic) {
+            lastMiniPaletteKey = null
+            resetMiniDynamicAccent()
+            return
+        }
+        val palKey = "$trackUri|$artworkUri"
+        if (lastMiniPaletteKey == palKey) return
+        lastMiniPaletteKey = palKey
+
+        miniPaletteJob?.cancel()
+        miniPaletteJob = lifecycleScope.launch {
+            val bitmap = viewModel.artworkCache.peekCachedBitmap(trackUri, artworkUri)
+                ?: viewModel.artworkCache.loadThumbnail(trackUri, artworkUri, MINI_ARTWORK_PX)
+            if (isFinishing || isDestroyed || lastMiniPaletteKey != palKey) return@launch
+            if (bitmap == null || bitmap.isRecycled) {
+                resetMiniDynamicAccent()
+                return@launch
+            }
+            val canvas = AuroraThemeColors.resolve(this@MainActivity, R.attr.auroraColorCanvas, R.color.aurora_obsidian)
+            val textPrimary = AuroraThemeColors.resolve(this@MainActivity, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+            val textSecondary = AuroraThemeColors.resolve(this@MainActivity, R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+            val accent = AuroraThemeColors.resolve(this@MainActivity, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
+            val palette = viewModel.artworkCache.extractDynamicPalette(
+                bitmap = bitmap,
+                paletteKey = artworkUri ?: trackUri,
+                isLightTheme = ColorUtils.calculateLuminance(canvas) > 0.5,
+                canvasColor = canvas,
+                textPrimaryColor = textPrimary,
+                textSecondaryColor = textSecondary,
+                fallbackAccent = accent
+            )
+            if (isFinishing || isDestroyed || lastMiniPaletteKey != palKey) return@launch
+            if (palette.usedFallback) {
+                resetMiniDynamicAccent()
+            } else {
+                binding.miniProgress.progressTintList = ColorStateList.valueOf(palette.progressColor)
+                val oval = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(palette.controlSurfaceColor)
+                }
+                binding.miniPlayPause.background = RippleDrawable(
+                    ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.onControlColor, 0x3A)),
+                    oval,
+                    null
+                )
+                binding.miniPlayPause.imageTintList = ColorStateList.valueOf(palette.onControlColor)
+            }
+        }
+    }
+
+    private fun resetMiniDynamicAccent() {
+        miniPaletteJob?.cancel()
+        miniPaletteJob = null
+        val accent = AuroraThemeColors.resolve(this, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
+        binding.miniProgress.progressTintList = ColorStateList.valueOf(accent)
+        binding.miniPlayPause.setBackgroundResource(R.drawable.bg_circle_primary)
+        binding.miniPlayPause.imageTintList = ColorStateList.valueOf(
+            androidx.core.content.ContextCompat.getColor(this, R.color.aurora_soft_white)
+        )
+    }
+
     override fun navigateBack() {
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack()
@@ -879,6 +1098,7 @@ class MainActivity : AppCompatActivity(), AuroraHostNavigator {
     companion object {
         const val ACTION_OPEN_NOW_PLAYING = "com.example.action.OPEN_NOW_PLAYING"
         const val EXTRA_OPEN_NOW_PLAYING = "extra_open_now_playing"
+        private const val MINI_ARTWORK_PX = 120
         private const val TAG_NOW_PLAYING = "NOW_PLAYING"
         private const val STATE_CURRENT_TAB = "aurora_current_tab"
         private const val STATE_PENDING_SAF_REGRANT_URI = "aurora_pending_saf_regrant_uri"

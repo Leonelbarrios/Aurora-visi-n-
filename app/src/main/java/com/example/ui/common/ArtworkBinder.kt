@@ -67,7 +67,8 @@ object ArtworkBinder {
             return
         }
 
-        val cacheKey = "${artworkUri ?: trackUri}_$targetPx"
+        val safeTargetPx = targetPx.coerceIn(48, ArtworkCache.MAX_ARTWORK_PX)
+        val cacheKey = "${artworkUri ?: trackUri}_$safeTargetPx"
         val cached = artworkCache.getCached(cacheKey)
         if (cached != null && !cached.isRecycled) {
             imageView.setTag(TAG_KEY_PENDING, null)
@@ -76,9 +77,16 @@ object ArtworkBinder {
             return
         }
 
-        imageView.setImageResource(fallbackRes)
-        imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        val pending = PendingTrackRequest(trackUri, artworkUri, artworkCache, targetPx)
+        val largerPeek = artworkCache.peekCachedBitmap(trackUri, artworkUri)
+        if (largerPeek != null && !largerPeek.isRecycled) {
+            imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+            imageView.setImageBitmap(largerPeek)
+        } else {
+            imageView.setImageResource(fallbackRes)
+            imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        }
+
+        val pending = PendingTrackRequest(trackUri, artworkUri, artworkCache, safeTargetPx)
         imageView.setTag(TAG_KEY_PENDING, pending)
 
         if (imageView.getTag(TAG_KEY_ATTACH_LISTENER) == null) {

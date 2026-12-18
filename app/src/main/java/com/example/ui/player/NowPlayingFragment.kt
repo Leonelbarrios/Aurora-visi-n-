@@ -1,9 +1,14 @@
 package com.example.ui.player
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.LayoutInflater
@@ -11,9 +16,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.widget.ImageView
 import android.widget.PopupMenu
 import android.widget.SeekBar
+import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -26,9 +34,14 @@ import com.example.databinding.FragmentNowPlayingBinding
 import com.example.databinding.SheetNowPlayingAudioBinding
 import com.example.domain.model.AuroraRepeatMode
 import com.example.domain.model.NowPlayingArtworkStyle
+import com.example.domain.model.PlaybackUiState
+import com.example.domain.model.Track
 import com.example.gaming.AuroraEngineMode
+import com.example.performance.ArtworkCache
 import com.example.presentation.MainViewModel
 import com.example.ui.common.ArtworkBinder
+import com.example.ui.common.AuroraArtworkPalette
+import com.example.ui.common.AuroraDynamicPalette
 import com.example.ui.common.AuroraHostNavigator
 import com.example.ui.common.AuroraPersonalizationRuntime
 import com.example.ui.common.AuroraThemeColors
@@ -51,11 +64,20 @@ class NowPlayingFragment : Fragment() {
     private var isSeeking = false
     private var showTotalDuration = false
     private var lastLoadedArtKey: String? = null
+    private var lastAnimatedTrackUri: String? = null
     private var lastPlaybackMetaKey: String? = null
     private var lastNonZeroVolume: Float = 1f
     private var vinylSpinAnimator: ObjectAnimator? = null
+    private var paletteTransitionAnimator: ValueAnimator? = null
+    private var trackTransitionAnimator: ValueAnimator? = null
     private var artworkJob: Job? = null
     private var activeAudioSheet: BottomSheetDialog? = null
+
+    private var activePalette: AuroraDynamicPalette? = null
+    @ColorInt private var currentTopColor: Int = Color.TRANSPARENT
+    @ColorInt private var currentAccentColor: Int = Color.TRANSPARENT
+    @ColorInt private var currentControlColor: Int = Color.TRANSPARENT
+    @ColorInt private var currentOnControlColor: Int = Color.TRANSPARENT
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -70,6 +92,8 @@ class NowPlayingFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val navigator = activity as? AuroraHostNavigator
+
+        initBasePaletteColors()
 
         binding.btnNpClose.setOnClickListener { navigator?.navigateBack() }
         binding.btnNpControlCenter.setOnClickListener { navigator?.openControlCenter() }
@@ -90,12 +114,7 @@ class NowPlayingFragment : Fragment() {
         }
 
         binding.btnNpPlayPause.setOnClickListener {
-            val pb = viewModel.playbackState.value
-            if (pb.currentTrack == null && viewModel.allTracks.value.isNotEmpty()) {
-                viewModel.playTracks(viewModel.allTracks.value, 0)
-            } else {
-                viewModel.togglePlayPause()
-            }
+            viewModel.togglePlayPauseOrStart()
         }
         binding.btnNpNext.setOnClickListener { viewModel.nextTrack() }
         binding.btnNpPrev.setOnClickListener { viewModel.previousTrack() }
@@ -109,11 +128,26 @@ class NowPlayingFragment : Fragment() {
         binding.btnNpMore.setOnClickListener { anchor ->
             showNowPlayingMoreMenu(anchor, navigator)
         }
+        binding.btnNpErrorRetry.setOnClickListener {
+            val pb = viewModel.playbackState.value
+            viewModel.clearPlaybackError()
+            val queue = pb.queue
+            if (queue.isNotEmpty() && pb.currentIndex in queue.indices) {
+                viewModel.playTracks(queue, pb.currentIndex)
+            } else {
+                viewModel.togglePlayPauseOrStart()
+            }
+        }
 
         binding.npTimeRemaining.setOnClickListener {
-            showTotalDuration = !showTotalDuration
             val pb = viewModel.playbackState.value
-            binding.npTimeRemaining.text = formatTimeEndLabel(pb.positionMs, pb.durationMs)
+            if (pb.currentTrack != null && pb.durationMs <= 0L) return@setOnClickListener
+            showTotalDuration = !showTotalDuration
+            binding.npTimeRemaining.text = formatTimeEndLabel(
+                positionMs = pb.positionMs,
+                durationMs = pb.durationMs,
+                hasTrack = pb.currentTrack != null
+            )
         }
 
         // Prevent parent NestedScrollView from stealing horizontal scrubbing gestures on SeekBar
@@ -131,19 +165,24 @@ class NowPlayingFragment : Fragment() {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
                     val dur = viewModel.playbackState.value.durationMs
+                    if (dur <= 0L) return
                     val target = (dur * progress) / 1000L
                     binding.npTimeElapsed.text = FormatUtils.formatDuration(target)
-                    binding.npTimeRemaining.text = formatTimeEndLabel(target, dur)
+                    binding.npTimeRemaining.text = formatTimeEndLabel(target, dur, hasTrack = true)
                 }
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) {
-                isSeeking = true
+                if (viewModel.playbackState.value.durationMs > 0L) {
+                    isSeeking = true
+                }
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                if (!isSeeking) return
                 isSeeking = false
                 val dur = viewModel.playbackState.value.durationMs
+                if (dur <= 0L) return
                 val progress = seekBar?.progress ?: 0
                 viewModel.seekTo((dur * progress) / 1000L)
             }
@@ -214,7 +253,7 @@ class NowPlayingFragment : Fragment() {
             artworkGestureDetector.onTouchEvent(event)
         }
 
-        // Swipe down on drag handle / top bar to minimize without stealing child taps
+        // Swipe down on drag handle to minimize without stealing child taps
         val headerMinimizeDetector = GestureDetector(
             requireContext(),
             object : GestureDetector.SimpleOnGestureListener() {
@@ -238,8 +277,51 @@ class NowPlayingFragment : Fragment() {
         )
         binding.npDragHandle.setOnTouchListener { _, event -> headerMinimizeDetector.onTouchEvent(event) }
 
-        applyDefaultArtworkAura(AuroraThemeColors.resolve(requireContext(), R.attr.auroraColorAccent, R.color.aurora_electric_blue))
+        applyDefaultArtworkAura(currentAccentColor)
         observeState()
+    }
+
+    private fun initBasePaletteColors() {
+        val ctx = requireContext()
+        val canvas = AuroraThemeColors.resolve(ctx, R.attr.auroraColorCanvas, R.color.aurora_obsidian)
+        val glowTop = AuroraThemeColors.resolve(ctx, R.attr.auroraColorCanvasGlowTop, R.color.aurora_dark_glow_top)
+        val accent = AuroraThemeColors.resolve(ctx, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
+        val primary = AuroraThemeColors.resolve(ctx, androidx.appcompat.R.attr.colorPrimary, R.color.aurora_electric_blue)
+        currentTopColor = glowTop.takeIf { it != Color.TRANSPARENT } ?: canvas
+        currentAccentColor = accent
+        currentControlColor = primary
+        currentOnControlColor = androidx.core.content.ContextCompat.getColor(ctx, R.color.aurora_soft_white)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        pauseOrCancelVisualMotion()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (hidden) {
+            pauseOrCancelVisualMotion()
+        } else if (_binding != null && isAdded) {
+            val pb = viewModel.playbackState.value
+            val spec = viewModel.engineSpec.value
+            applyArtworkStyleAndSpin(
+                style = viewModel.prefs.value.artworkStyle,
+                isPlaying = pb.isPlaying,
+                animationsEnabled = spec.animationsEnabled && !isHidden
+            )
+            updateArtworkAndAccent(pb.currentTrack?.contentUri, pb.currentTrack?.artworkUri)
+        }
+    }
+
+    private fun pauseOrCancelVisualMotion() {
+        vinylSpinAnimator?.let { anim ->
+            if (anim.isStarted || anim.isRunning) anim.pause()
+        }
+        paletteTransitionAnimator?.cancel()
+        paletteTransitionAnimator = null
+        trackTransitionAnimator?.cancel()
+        trackTransitionAnimator = null
     }
 
     private fun showQuickAudioSheet(navigator: AuroraHostNavigator?) {
@@ -385,6 +467,8 @@ class NowPlayingFragment : Fragment() {
                         if (track != null) {
                             ArtworkBinder.showTrackInfoDialog(requireContext(), track) {
                                 viewModel.evictTrackArtwork(track)
+                                lastLoadedArtKey = null
+                                updateArtworkAndAccent(track.contentUri, track.artworkUri)
                             }
                         }
                         true
@@ -398,11 +482,15 @@ class NowPlayingFragment : Fragment() {
                         true
                     }
                     6 -> {
-                        if (track != null) navigator?.openLibraryAlbumGroup(track.album)
+                        val album = track?.album?.trim().orEmpty()
+                        if (album.isNotEmpty()) navigator?.openLibraryAlbumGroup(album)
+                        else navigator?.openLibraryAlbums()
                         true
                     }
                     7 -> {
-                        if (track != null) navigator?.openLibraryArtistGroup(track.artist)
+                        val artist = track?.artist?.trim().orEmpty()
+                        if (artist.isNotEmpty()) navigator?.openLibraryArtistGroup(artist)
+                        else navigator?.openLibraryArtists()
                         true
                     }
                     8 -> {
@@ -447,14 +535,16 @@ class NowPlayingFragment : Fragment() {
                         applyArtworkStyleAndSpin(
                             style = viewModel.prefs.value.artworkStyle,
                             isPlaying = viewModel.playbackState.value.isPlaying,
-                            animationsEnabled = spec.animationsEnabled
+                            animationsEnabled = spec.animationsEnabled && !isHidden
                         )
 
-                        AuroraPersonalizationRuntime.applyBackdrop(
-                            binding.nowPlayingRoot,
-                            spec.mode,
-                            viewModel.prefs.value.backdropStyle
-                        )
+                        if (!spec.dynamicArtworkColors || !spec.artworkAllowed) {
+                            resetDynamicThemeChrome(animate = spec.animationsEnabled)
+                        } else {
+                            val current = viewModel.playbackState.value.currentTrack
+                            lastLoadedArtKey = null
+                            updateArtworkAndAccent(current?.contentUri, current?.artworkUri)
+                        }
                     }
                 }
 
@@ -463,7 +553,7 @@ class NowPlayingFragment : Fragment() {
                         applyArtworkStyleAndSpin(
                             style = prefs.artworkStyle,
                             isPlaying = viewModel.playbackState.value.isPlaying,
-                            animationsEnabled = viewModel.engineSpec.value.animationsEnabled
+                            animationsEnabled = viewModel.engineSpec.value.animationsEnabled && !isHidden
                         )
                         binding.btnNpClose.refreshPersonalization()
                         binding.btnNpMore.refreshPersonalization()
@@ -493,79 +583,42 @@ class NowPlayingFragment : Fragment() {
                             spec.mode != AuroraEngineMode.GAMING_EXTREME
                         val isFav = track != null && track.contentUri in viewModel.favoriteUris.value
                         val volPct = (pb.volume * 100).toInt().coerceIn(0, 100)
-                        val metaKey = "${track?.contentUri}|${track?.artworkUri}|${pb.isPlaying}|${pb.isBuffering}|" +
+                        val metaKey = "${track?.contentUri}|${track?.artworkUri}|${track?.title}|${track?.artist}|${track?.album}|" +
+                            "${pb.isPlaying}|${pb.isBuffering}|${pb.isEnded}|${pb.isServiceConnected}|${pb.errorMessage}|" +
                             "${pb.shuffleEnabled}|${pb.repeatMode}|${pb.playbackSpeed}|${pb.queue.size}|" +
-                            "${pb.currentIndex}|$eqActive|$isFav|$volPct|${spec.mode}|${viewModel.prefs.value.artworkStyle}"
+                            "${pb.currentIndex}|${pb.durationMs}|$eqActive|$isFav|$volPct|${spec.mode}|${viewModel.prefs.value.artworkStyle}"
 
                         if (lastPlaybackMetaKey != metaKey) {
                             lastPlaybackMetaKey = metaKey
-                            binding.npTitle.text = track?.title ?: "Sin pista activa"
-                            binding.npArtistAlbum.text = if (track != null) {
-                                "${track.artist} · ${track.album}"
-                            } else {
-                                "Selecciona música de tu biblioteca"
+                            val trackChanged = lastAnimatedTrackUri != null &&
+                                track?.contentUri != null &&
+                                lastAnimatedTrackUri != track.contentUri
+                            if (trackChanged && spec.animationsEnabled && !isHidden) {
+                                animateMetadataSwap()
                             }
-                            updateFormatBadge(
-                                track = track,
-                                isBuffering = pb.isBuffering,
-                                queueSize = pb.queue.size,
-                                currentIndex = pb.currentIndex,
-                                eqActive = eqActive
-                            )
-                            binding.npSpeedBadge.text = getString(
-                                R.string.playback_speed_badge,
-                                pb.playbackSpeed.toString()
-                            )
+                            lastAnimatedTrackUri = track?.contentUri
 
-                            binding.btnNpPlayPause.setImageResource(
-                                if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-                            )
-
-                            binding.btnNpShuffle.setColorFilter(
-                                AuroraThemeColors.resolve(
-                                    requireContext(),
-                                    if (pb.shuffleEnabled) R.attr.auroraColorAccent else R.attr.auroraColorTextSecondary,
-                                    if (pb.shuffleEnabled) R.color.aurora_ice_cyan else R.color.aurora_muted_silver
-                                )
-                            )
-                            val repeatIcon = if (pb.repeatMode == AuroraRepeatMode.ONE) {
-                                R.drawable.ic_repeat_one
-                            } else {
-                                R.drawable.ic_repeat
-                            }
-                            binding.btnNpRepeat.setImageResource(repeatIcon)
-                            binding.btnNpRepeat.setColorFilter(
-                                AuroraThemeColors.resolve(
-                                    requireContext(),
-                                    if (pb.repeatMode == AuroraRepeatMode.OFF) R.attr.auroraColorTextSecondary else R.attr.auroraColorAccent,
-                                    if (pb.repeatMode == AuroraRepeatMode.OFF) R.color.aurora_muted_silver else R.color.aurora_ice_cyan
-                                )
-                            )
-
-                            if (pb.volume > 0.02f) {
-                                lastNonZeroVolume = pb.volume
-                            }
-                            binding.btnNpAudio.alpha = if (volPct == 0) 0.55f else 1f
-                            binding.btnNpAudio.contentDescription = "Volumen y velocidad ($volPct%)"
-
-                            binding.btnNpFavorite.isSelected = isFav
-                            binding.btnNpFavorite.setImageResource(
-                                if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
-                            )
-
-                            applyArtworkStyleAndSpin(
-                                style = viewModel.prefs.value.artworkStyle,
-                                isPlaying = pb.isPlaying,
-                                animationsEnabled = spec.animationsEnabled
-                            )
+                            bindMetadataAndStatus(pb, track, isFav, eqActive, volPct, spec.artworkAllowed, spec.animationsEnabled)
                             updateArtworkAndAccent(track?.contentUri, track?.artworkUri)
                         }
 
                         if (!isSeeking) {
-                            val dur = pb.durationMs.coerceAtLeast(1L)
-                            binding.npSeekbar.progress = ((pb.positionMs * 1000L) / dur).toInt().coerceIn(0, 1000)
-                            binding.npTimeElapsed.text = FormatUtils.formatDuration(pb.positionMs)
-                            binding.npTimeRemaining.text = formatTimeEndLabel(pb.positionMs, pb.durationMs)
+                            val hasValidDuration = pb.durationMs > 0L
+                            binding.npSeekbar.isEnabled = track != null && hasValidDuration
+                            if (hasValidDuration) {
+                                val pos = pb.positionMs.coerceIn(0L, pb.durationMs)
+                                binding.npSeekbar.progress = ((pos * 1000L) / pb.durationMs).toInt().coerceIn(0, 1000)
+                                binding.npTimeElapsed.text = FormatUtils.formatDuration(pos)
+                                binding.npTimeRemaining.text = formatTimeEndLabel(pos, pb.durationMs, hasTrack = true)
+                            } else {
+                                binding.npSeekbar.progress = 0
+                                binding.npTimeElapsed.text = FormatUtils.formatDuration(pb.positionMs.coerceAtLeast(0L))
+                                binding.npTimeRemaining.text = formatTimeEndLabel(
+                                    positionMs = pb.positionMs.coerceAtLeast(0L),
+                                    durationMs = 0L,
+                                    hasTrack = track != null
+                                )
+                            }
                         }
 
                         when {
@@ -598,6 +651,9 @@ class NowPlayingFragment : Fragment() {
                         binding.btnNpFavorite.setImageResource(
                             if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
                         )
+                        binding.btnNpFavorite.contentDescription = getString(
+                            if (isFav) R.string.np_cd_favorite_remove else R.string.np_cd_favorite_add
+                        )
                     }
                 }
 
@@ -618,7 +674,157 @@ class NowPlayingFragment : Fragment() {
         }
     }
 
-    private fun formatTimeEndLabel(positionMs: Long, durationMs: Long): String {
+    private fun bindMetadataAndStatus(
+        pb: PlaybackUiState,
+        track: Track?,
+        isFav: Boolean,
+        eqActive: Boolean,
+        volPct: Int,
+        artworkAllowed: Boolean,
+        animationsEnabled: Boolean
+    ) {
+        if (track == null) {
+            binding.npTitle.text = getString(R.string.np_title_empty)
+            binding.npArtistAlbum.text = getString(R.string.np_artist_empty)
+        } else {
+            val cleanTitle = sanitizeLabel(track.title)
+            val cleanArtist = sanitizeLabel(track.artist)
+            val cleanAlbum = sanitizeLabel(track.album)
+            binding.npTitle.text = cleanTitle.ifEmpty { getString(R.string.np_unknown_title) }
+            val displayArtist = cleanArtist.ifEmpty { getString(R.string.np_unknown_artist) }
+            binding.npArtistAlbum.text = when {
+                cleanAlbum.isNotEmpty() && !cleanAlbum.equals(cleanArtist, ignoreCase = true) ->
+                    "$displayArtist · $cleanAlbum"
+                else -> displayArtist
+            }
+        }
+
+        // Honest playback / connection / error state presentation
+        if (!pb.errorMessage.isNullOrBlank()) {
+            binding.npErrorBanner.visibility = View.VISIBLE
+            binding.npErrorText.text = sanitizeLabel(pb.errorMessage)
+        } else {
+            binding.npErrorBanner.visibility = View.GONE
+        }
+
+        val statusText: String? = when {
+            track == null -> null
+            !pb.errorMessage.isNullOrBlank() -> null
+            !pb.isServiceConnected -> getString(R.string.np_status_disconnected)
+            pb.isBuffering -> getString(R.string.np_status_buffering)
+            pb.isEnded -> getString(R.string.np_status_ended)
+            pb.durationMs <= 0L -> getString(R.string.np_status_unknown_duration)
+            !pb.isPlaying -> getString(R.string.np_status_paused)
+            else -> null
+        }
+        if (statusText != null) {
+            binding.npPlaybackStatus.visibility = View.VISIBLE
+            binding.npPlaybackStatus.text = statusText
+        } else {
+            binding.npPlaybackStatus.visibility = View.GONE
+        }
+
+        updateFormatBadge(
+            track = track,
+            isBuffering = pb.isBuffering,
+            queueSize = pb.queue.size,
+            currentIndex = pb.currentIndex,
+            eqActive = eqActive
+        )
+        binding.npSpeedBadge.text = getString(
+            R.string.playback_speed_badge,
+            pb.playbackSpeed.toString()
+        )
+
+        binding.btnNpPlayPause.setImageResource(
+            if (pb.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+        )
+        binding.btnNpPlayPause.contentDescription = getString(
+            if (pb.isPlaying) R.string.np_cd_pause else R.string.np_cd_play
+        )
+
+        val shuffleColor = if (pb.shuffleEnabled) {
+            activePalette?.accentColor ?: currentAccentColor
+        } else {
+            AuroraThemeColors.resolve(requireContext(), R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+        }
+        binding.btnNpShuffle.setColorFilter(shuffleColor)
+
+        val repeatIcon = if (pb.repeatMode == AuroraRepeatMode.ONE) {
+            R.drawable.ic_repeat_one
+        } else {
+            R.drawable.ic_repeat
+        }
+        binding.btnNpRepeat.setImageResource(repeatIcon)
+        val repeatColor = if (pb.repeatMode == AuroraRepeatMode.OFF) {
+            AuroraThemeColors.resolve(requireContext(), R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+        } else {
+            activePalette?.accentColor ?: currentAccentColor
+        }
+        binding.btnNpRepeat.setColorFilter(repeatColor)
+
+        if (pb.volume > 0.02f) {
+            lastNonZeroVolume = pb.volume
+        }
+        binding.btnNpAudio.alpha = if (volPct == 0) 0.55f else 1f
+        binding.btnNpAudio.contentDescription = "Volumen y velocidad ($volPct%)"
+
+        binding.btnNpFavorite.isSelected = isFav
+        binding.btnNpFavorite.setImageResource(
+            if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+        )
+        binding.btnNpFavorite.contentDescription = getString(
+            if (isFav) R.string.np_cd_favorite_remove else R.string.np_cd_favorite_add
+        )
+
+        binding.npArtworkFrame.visibility = if (artworkAllowed) View.VISIBLE else View.GONE
+        applyArtworkStyleAndSpin(
+            style = viewModel.prefs.value.artworkStyle,
+            isPlaying = pb.isPlaying,
+            animationsEnabled = animationsEnabled && !isHidden
+        )
+    }
+
+    private fun sanitizeLabel(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw.replace(Regex("[\\p{Cntrl}&&[^\n\t]]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun animateMetadataSwap() {
+        if (_binding == null || !AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(requireContext())) return
+        trackTransitionAnimator?.cancel()
+        val shiftPx = 8f * resources.displayMetrics.density
+        binding.npMetaBlock.alpha = 0.72f
+        binding.npMetaBlock.translationY = shiftPx
+        trackTransitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val b = _binding ?: return@addUpdateListener
+                val t = anim.animatedValue as Float
+                b.npMetaBlock.alpha = 0.72f + (0.28f * t)
+                b.npMetaBlock.translationY = shiftPx * (1f - t)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    _binding?.npMetaBlock?.apply {
+                        alpha = 1f
+                        translationY = 0f
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    private fun formatTimeEndLabel(
+        positionMs: Long,
+        durationMs: Long,
+        hasTrack: Boolean = true
+    ): String {
+        if (hasTrack && durationMs <= 0L) return getString(R.string.np_unknown_duration)
         return if (showTotalDuration) {
             FormatUtils.formatDuration(durationMs.coerceAtLeast(0L))
         } else {
@@ -628,17 +834,19 @@ class NowPlayingFragment : Fragment() {
     }
 
     private fun updateFormatBadge(
-        track: com.example.domain.model.Track?,
+        track: Track?,
         isBuffering: Boolean,
         queueSize: Int,
         currentIndex: Int,
         eqActive: Boolean
     ) {
         binding.npFormatBadge.text = if (track != null) {
-            val mimeShort = track.mimeType.substringAfter("/", "AUDIO").uppercase()
+            val mimeShort = track.mimeType.substringAfter("/", "AUDIO")
+                .ifBlank { "AUDIO" }
+                .uppercase()
             val origin = if (track.isSafSource) "SAF" else "LOCAL"
             val dspTag = if (eqActive) "EQ ON" else "DSP DIRECTO"
-            val queueSuffix = if (queueSize > 1) " · ${currentIndex + 1}/$queueSize" else ""
+            val queueSuffix = if (queueSize > 1 && currentIndex >= 0) " · ${currentIndex + 1}/$queueSize" else ""
             if (isBuffering) {
                 "$mimeShort · CARGANDO…$queueSuffix"
             } else {
@@ -649,69 +857,238 @@ class NowPlayingFragment : Fragment() {
         }
     }
 
-    private fun applyDefaultArtworkAura(accentColor: Int) {
+    private fun applyDefaultArtworkAura(@ColorInt accentColor: Int) {
         if (_binding == null) return
         val auraDensity = resources.displayMetrics.density
         val glowCore = ColorUtils.setAlphaComponent(accentColor, 0x4A)
         val glowMid = ColorUtils.setAlphaComponent(accentColor, 0x16)
         binding.npArtworkAura.background = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
-            gradientRadius = 138f * auraDensity
+            gradientRadius = 132f * auraDensity
             colors = intArrayOf(glowCore, glowMid, Color.TRANSPARENT)
         }
     }
 
     private fun updateArtworkAndAccent(trackUri: String?, artworkUri: String?) {
+        if (_binding == null) return
         val spec = viewModel.engineSpec.value
-        val defaultAccent = AuroraThemeColors.resolve(
-            requireContext(),
-            R.attr.auroraColorAccent,
-            R.color.aurora_electric_blue
-        )
-        if (!spec.artworkAllowed || trackUri == null) {
+
+        if (!spec.artworkAllowed || trackUri.isNullOrBlank()) {
             artworkJob?.cancel()
             artworkJob = null
             lastLoadedArtKey = null
+            binding.npArtworkPlaceholder.visibility = View.GONE
+            binding.npArtwork.background = null
+            binding.npArtwork.scaleType = ImageView.ScaleType.CENTER_CROP
             binding.npArtwork.setImageResource(R.drawable.img_aurora_cover)
-            applyDefaultArtworkAura(defaultAccent)
+            resetDynamicThemeChrome(animate = spec.animationsEnabled && !isHidden)
             return
         }
-        val key = "${trackUri}_${spec.mode}"
+
+        val targetPx = if (spec.mode == AuroraEngineMode.GAMING_BALANCED) {
+            BALANCED_ARTWORK_PX
+        } else {
+            ArtworkCache.MAX_ARTWORK_PX
+        }
+        val key = "$trackUri|$artworkUri|${spec.mode}|${spec.dynamicArtworkColors}"
         if (lastLoadedArtKey == key) return
         lastLoadedArtKey = key
 
+        // Fast synchronous RAM preview across sizes if already decoded
+        val peeked = viewModel.artworkCache.peekCachedBitmap(trackUri, artworkUri)
+        if (peeked != null && !peeked.isRecycled) {
+            binding.npArtworkPlaceholder.visibility = View.GONE
+            binding.npArtwork.background = null
+            binding.npArtwork.scaleType = ImageView.ScaleType.CENTER_CROP
+            binding.npArtwork.setImageBitmap(peeked)
+        } else {
+            binding.npArtwork.setImageDrawable(null)
+            binding.npArtwork.setBackgroundResource(R.drawable.bg_artwork_frame)
+            binding.npArtworkPlaceholder.visibility = View.VISIBLE
+        }
+
         artworkJob?.cancel()
         artworkJob = viewLifecycleOwner.lifecycleScope.launch {
-            val bitmap = viewModel.artworkCache.loadThumbnail(trackUri, artworkUri, 320)
+            val bitmap = viewModel.artworkCache.loadThumbnail(trackUri, artworkUri, targetPx)
             if (_binding == null || lastLoadedArtKey != key) return@launch
+
             if (bitmap != null && !bitmap.isRecycled) {
+                binding.npArtworkPlaceholder.visibility = View.GONE
+                binding.npArtwork.background = null
+                binding.npArtwork.scaleType = ImageView.ScaleType.CENTER_CROP
                 binding.npArtwork.setImageBitmap(bitmap)
-                val extracted = if (spec.dynamicArtworkColors) {
-                    viewModel.artworkCache.extractAccentArgb(bitmap)
-                } else null
-                if (extracted != null && _binding != null && lastLoadedArtKey == key) {
-                    applyDefaultArtworkAura(extracted)
-                    val canvasBase = AuroraThemeColors.resolve(
-                        requireContext(),
-                        R.attr.auroraColorCanvas,
-                        R.color.aurora_obsidian
+
+                if (spec.dynamicArtworkColors) {
+                    val palette = computeDynamicPalette(
+                        bitmap = bitmap,
+                        paletteKey = artworkUri ?: trackUri
                     )
-                    binding.nowPlayingRoot.background = GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(extracted, canvasBase)
-                    )
+                    if (_binding != null && lastLoadedArtKey == key) {
+                        applyDynamicPaletteChrome(
+                            palette = palette,
+                            animate = spec.animationsEnabled && !isHidden
+                        )
+                    }
                 } else {
-                    applyDefaultArtworkAura(defaultAccent)
+                    resetDynamicThemeChrome(animate = false)
                 }
             } else {
-                binding.npArtwork.setImageResource(R.drawable.img_aurora_cover)
-                applyDefaultArtworkAura(defaultAccent)
-                AuroraPersonalizationRuntime.applyBackdrop(
-                    binding.nowPlayingRoot,
-                    spec.mode,
-                    viewModel.prefs.value.backdropStyle
+                // Clean, coherent missing/corrupt art fallback without broken UI
+                binding.npArtwork.setImageDrawable(null)
+                binding.npArtwork.setBackgroundResource(R.drawable.bg_artwork_frame)
+                binding.npArtworkPlaceholder.visibility = View.VISIBLE
+                resetDynamicThemeChrome(animate = spec.animationsEnabled && !isHidden)
+            }
+        }
+    }
+
+    private suspend fun computeDynamicPalette(
+        bitmap: android.graphics.Bitmap,
+        paletteKey: String
+    ): AuroraDynamicPalette {
+        val ctx = requireContext()
+        val canvas = AuroraThemeColors.resolve(ctx, R.attr.auroraColorCanvas, R.color.aurora_obsidian)
+        val textPrimary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+        val textSecondary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+        val fallbackAccent = AuroraThemeColors.resolve(ctx, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
+        val isLight = ColorUtils.calculateLuminance(canvas) > 0.5
+        return viewModel.artworkCache.extractDynamicPalette(
+            bitmap = bitmap,
+            paletteKey = paletteKey,
+            isLightTheme = isLight,
+            canvasColor = canvas,
+            textPrimaryColor = textPrimary,
+            textSecondaryColor = textSecondary,
+            fallbackAccent = fallbackAccent
+        )
+    }
+
+    private fun resetDynamicThemeChrome(animate: Boolean) {
+        if (_binding == null) return
+        val ctx = requireContext()
+        val canvas = AuroraThemeColors.resolve(ctx, R.attr.auroraColorCanvas, R.color.aurora_obsidian)
+        val textPrimary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextPrimary, R.color.aurora_soft_white)
+        val textSecondary = AuroraThemeColors.resolve(ctx, R.attr.auroraColorTextSecondary, R.color.aurora_muted_silver)
+        val accent = AuroraThemeColors.resolve(ctx, R.attr.auroraColorAccent, R.color.aurora_electric_blue)
+        val isLight = ColorUtils.calculateLuminance(canvas) > 0.5
+        val fallback = AuroraArtworkPalette.buildFallbackPalette(
+            isLightTheme = isLight,
+            canvasColor = canvas,
+            textPrimaryColor = textPrimary,
+            textSecondaryColor = textSecondary,
+            fallbackAccent = accent
+        )
+        activePalette = null
+        val mode = viewModel.engineSpec.value.mode
+        val backdropStyle = viewModel.prefs.value.backdropStyle
+        if (animate && AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(ctx)) {
+            applyDynamicPaletteChrome(fallback, animate = true) {
+                if (_binding != null && activePalette == null) {
+                    AuroraPersonalizationRuntime.applyBackdrop(binding.nowPlayingRoot, mode, backdropStyle)
+                }
+            }
+        } else {
+            paletteTransitionAnimator?.cancel()
+            paletteTransitionAnimator = null
+            currentTopColor = fallback.backdropTopColor
+            currentAccentColor = fallback.accentColor
+            currentControlColor = fallback.controlSurfaceColor
+            currentOnControlColor = fallback.onControlColor
+            applyDefaultArtworkAura(fallback.accentColor)
+            binding.npSeekbar.resetThemeTint()
+            binding.btnNpPlayPause.setBackgroundResource(R.drawable.bg_circle_primary)
+            binding.btnNpPlayPause.imageTintList = ColorStateList.valueOf(
+                androidx.core.content.ContextCompat.getColor(ctx, R.color.aurora_soft_white)
+            )
+            AuroraPersonalizationRuntime.applyBackdrop(binding.nowPlayingRoot, mode, backdropStyle)
+        }
+    }
+
+    private fun applyDynamicPaletteChrome(
+        palette: AuroraDynamicPalette,
+        animate: Boolean,
+        onComplete: (() -> Unit)? = null
+    ) {
+        if (_binding == null) return
+        activePalette = if (palette.usedFallback) null else palette
+        val ctx = requireContext()
+        val canvasBase = palette.backdropBottomColor
+        val fromTop = currentTopColor
+        val fromAccent = currentAccentColor
+        val fromControl = currentControlColor
+        val fromOnControl = currentOnControlColor
+        val specStroke = AuroraThemeColors.resolve(ctx, R.attr.auroraColorBorderSpecular, R.color.aurora_glass_border)
+
+        fun renderStep(
+            @ColorInt topCol: Int,
+            @ColorInt accentCol: Int,
+            @ColorInt controlCol: Int,
+            @ColorInt onControlCol: Int
+        ) {
+            val b = _binding ?: return
+            currentTopColor = topCol
+            currentAccentColor = accentCol
+            currentControlColor = controlCol
+            currentOnControlColor = onControlCol
+
+            b.nowPlayingRoot.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(topCol, canvasBase)
+            )
+            applyDefaultArtworkAura(accentCol)
+            b.npSeekbar.applyDynamicTint(accentColor = accentCol)
+
+            val oval = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(controlCol)
+                val strokeW = (1f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                setStroke(strokeW, specStroke)
+            }
+            val ripple = RippleDrawable(
+                ColorStateList.valueOf(ColorUtils.setAlphaComponent(onControlCol, 0x3A)),
+                oval,
+                null
+            )
+            b.btnNpPlayPause.background = ripple
+            b.btnNpPlayPause.imageTintList = ColorStateList.valueOf(onControlCol)
+
+            val pb = viewModel.playbackState.value
+            if (pb.shuffleEnabled) b.btnNpShuffle.setColorFilter(accentCol)
+            if (pb.repeatMode != AuroraRepeatMode.OFF) b.btnNpRepeat.setColorFilter(accentCol)
+        }
+
+        paletteTransitionAnimator?.cancel()
+        paletteTransitionAnimator = null
+
+        if (!animate || !AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(ctx)) {
+            renderStep(
+                topCol = palette.backdropTopColor,
+                accentCol = palette.accentColor,
+                controlCol = palette.controlSurfaceColor,
+                onControlCol = palette.onControlColor
+            )
+            onComplete?.invoke()
+            return
+        }
+
+        paletteTransitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 200L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                renderStep(
+                    topCol = ColorUtils.blendARGB(fromTop, palette.backdropTopColor, f),
+                    accentCol = ColorUtils.blendARGB(fromAccent, palette.accentColor, f),
+                    controlCol = ColorUtils.blendARGB(fromControl, palette.controlSurfaceColor, f),
+                    onControlCol = ColorUtils.blendARGB(fromOnControl, palette.onControlColor, f)
                 )
             }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    onComplete?.invoke()
+                }
+            })
+            start()
         }
     }
 
@@ -722,8 +1099,9 @@ class NowPlayingFragment : Fragment() {
     ) {
         if (_binding == null) return
         val density = resources.displayMetrics.density
+        val artDp = resources.getDimension(R.dimen.aurora_np_artwork_size) / density
         val cornerPx = when (style) {
-            NowPlayingArtworkStyle.VINYL_DISC -> 124f * density
+            NowPlayingArtworkStyle.VINYL_DISC -> (artDp / 2f) * density
             NowPlayingArtworkStyle.IMMERSIVE_SQUARE -> 6f * density
             NowPlayingArtworkStyle.ROUNDED_CARD ->
                 viewModel.prefs.value.cornerStyle.cardRadiusDp.coerceAtLeast(18) * density
@@ -732,7 +1110,18 @@ class NowPlayingFragment : Fragment() {
             .setAllCorners(CornerFamily.ROUNDED, cornerPx)
             .build()
 
-        val shouldSpin = style == NowPlayingArtworkStyle.VINYL_DISC && isPlaying && animationsEnabled
+        binding.npVinylHub.visibility = if (style == NowPlayingArtworkStyle.VINYL_DISC &&
+            binding.npArtworkFrame.visibility == View.VISIBLE
+        ) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+
+        val shouldSpin = style == NowPlayingArtworkStyle.VINYL_DISC &&
+            isPlaying &&
+            animationsEnabled &&
+            AuroraPersonalizationRuntime.areSystemAnimatorsEnabled(requireContext())
         if (shouldSpin) {
             val anim = vinylSpinAnimator ?: ObjectAnimator.ofFloat(binding.npArtwork, View.ROTATION, 0f, 360f).apply {
                 duration = 14_000L
@@ -746,7 +1135,7 @@ class NowPlayingFragment : Fragment() {
             }
         } else {
             vinylSpinAnimator?.let { anim ->
-                if (anim.isRunning) anim.pause()
+                if (anim.isStarted || anim.isRunning) anim.pause()
             }
             if (style != NowPlayingArtworkStyle.VINYL_DISC) {
                 vinylSpinAnimator?.cancel()
@@ -756,14 +1145,26 @@ class NowPlayingFragment : Fragment() {
         }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun isVinylSpinRunningForTesting(): Boolean =
+        vinylSpinAnimator?.let { (it.isStarted || it.isRunning) && !it.isPaused } == true
+
     override fun onDestroyView() {
         activeAudioSheet?.dismiss()
         activeAudioSheet = null
         artworkJob?.cancel()
         artworkJob = null
+        paletteTransitionAnimator?.cancel()
+        paletteTransitionAnimator = null
+        trackTransitionAnimator?.cancel()
+        trackTransitionAnimator = null
         vinylSpinAnimator?.cancel()
         vinylSpinAnimator = null
         super.onDestroyView()
         _binding = null
+    }
+
+    companion object {
+        private const val BALANCED_ARTWORK_PX = 240
     }
 }

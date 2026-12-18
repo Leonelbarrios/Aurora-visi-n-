@@ -36,4 +36,23 @@
     <string name="percent_value">%1$d%%</string>
     <string name="np_sleep_badge_format">Apagado: %1$s</string>
     <string name="np_sleep_end_of_track">Fin de pista</string>
+    <string name="np_title_empty">Sin pista activa</string>
+    <string name="np_artist_empty">Selecciona música de tu biblioteca</string>
+    <string name="np_cd_play">Reproducir</string>
+    <string name="np_cd_pause">Pausar</string>
+    <string name="np_cd_favorite_add">Marcar favorita</string>
+    <string name="np_cd_favorite_remove">Quitar de favoritas</string>
+    <string name="np_status_buffering">Cargando pista…</string>
+    <string name="np_status_paused">En pausa</string>
+    <string name="np_status_ended">Reproducción finalizada</string>
+    <string name="np_status_disconnected">Reconectando servicio de audio…</string>
+    <string name="np_status_unknown_duration">Duración no disponible</string>
+    <string name="np_unknown_title">Pista local</string>
+    <string name="np_unknown_artist">Artista desconocido</string>
+    <string name="np_unknown_album">Álbum desconocido</string>
+    <string name="np_unknown_duration">--:--</string>
+    <string name="np_error_retry">Reintentar</string>
+    <string name="mini_status_buffering">Cargando…</string>
+    <string name="mini_status_ended">Finalizada</string>
+    <string name="mini_status_disconnected">Reconectando…</string>
 </resources>

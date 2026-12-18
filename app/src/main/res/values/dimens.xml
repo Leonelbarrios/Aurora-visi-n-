@@ -31,5 +31,11 @@
     <dimen name="aurora_touch_target_play_primary">68dp</dimen>
     <dimen name="aurora_nav_bar_height">64dp</dimen>
     <dimen name="aurora_row_artwork_size">46dp</dimen>
-    <dimen name="aurora_mini_artwork_size">42dp</dimen>
+    <dimen name="aurora_mini_artwork_size">44dp</dimen>
+    <dimen name="aurora_mini_progress_height">3dp</dimen>
+
+    <!-- Now Playing Hero Dimensions -->
+    <dimen name="aurora_np_artwork_frame_size">264dp</dimen>
+    <dimen name="aurora_np_artwork_size">240dp</dimen>
+    <dimen name="aurora_np_vinyl_hub_size">48dp</dimen>
 </resources>

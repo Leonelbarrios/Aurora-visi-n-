@@ -149,6 +149,7 @@ class AuroraPlaybackController(
             it.copy(
                 isPlaying = false,
                 isBuffering = false,
+                isEnded = false,
                 isServiceConnected = false
             )
         }
@@ -253,7 +254,13 @@ class AuroraPlaybackController(
                 if (isPlaying) {
                     onMusicStartingCallback?.invoke()
                 }
-                _state.update { it.copy(isPlaying = isPlaying, errorMessage = null) }
+                _state.update {
+                    it.copy(
+                        isPlaying = isPlaying,
+                        isEnded = if (isPlaying) false else it.isEnded,
+                        errorMessage = if (isPlaying) null else it.errorMessage
+                    )
+                }
                 restartPositionPollerIfNeeded()
                 if (!isPlaying) {
                     persistCurrentPosition(controller)
@@ -261,11 +268,17 @@ class AuroraPlaybackController(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                val ended = playbackState == Player.STATE_ENDED
                 _state.update {
                     it.copy(
                         isBuffering = playbackState == Player.STATE_BUFFERING,
-                        durationMs = controller.duration.coerceAtLeast(0L)
+                        isEnded = ended,
+                        durationMs = controller.duration.coerceAtLeast(it.currentTrack?.durationMs ?: 0L)
                     )
+                }
+                if (ended) {
+                    pollJob?.cancel()
+                    pollJob = null
                 }
             }
 
@@ -352,6 +365,7 @@ class AuroraPlaybackController(
                 currentIndex = currentIdx,
                 isPlaying = controller.isPlaying,
                 isBuffering = controller.playbackState == Player.STATE_BUFFERING,
+                isEnded = controller.playbackState == Player.STATE_ENDED,
                 positionMs = controller.currentPosition.coerceAtLeast(0L),
                 durationMs = controller.duration.coerceAtLeast(activeTrack?.durationMs ?: 0L),
                 shuffleEnabled = controller.shuffleModeEnabled,
@@ -410,7 +424,7 @@ class AuroraPlaybackController(
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         pendingSessionRestore = null
         pendingControllerAction = null
-        _state.update { it.copy(errorMessage = null) }
+        _state.update { it.copy(errorMessage = null, isEnded = false) }
 
         val controller = mediaController
         if (controller != null && controller.isConnected) {
@@ -556,7 +570,7 @@ class AuroraPlaybackController(
 
     fun seekTo(positionMs: Long) {
         val safe = positionMs.coerceAtLeast(0L)
-        _state.update { it.copy(positionMs = safe) }
+        _state.update { it.copy(positionMs = safe, isEnded = false) }
         withConnectedController { controller ->
             controller.seekTo(safe)
         }
@@ -779,6 +793,17 @@ class AuroraPlaybackController(
 
     fun clearError() {
         _state.update { it.copy(errorMessage = null) }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun isPositionPollerActiveForTesting(): Boolean = pollJob?.isActive == true
+
+    @androidx.annotation.VisibleForTesting
+    internal fun hasActivePlayerListenerForTesting(): Boolean = playerListener != null && mediaController != null
+
+    @androidx.annotation.VisibleForTesting
+    internal fun updateStateForTesting(transform: (PlaybackUiState) -> PlaybackUiState) {
+        _state.update(transform)
     }
 
     private fun persistCurrentPosition(controller: MediaController) {

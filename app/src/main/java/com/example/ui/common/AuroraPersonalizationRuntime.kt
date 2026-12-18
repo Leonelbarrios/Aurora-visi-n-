@@ -1,10 +1,13 @@
 package com.example.ui.common
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.os.Build
+import android.provider.Settings
 import android.view.View
 import androidx.core.content.ContextCompat
 import com.example.R
@@ -192,4 +195,15 @@ object AuroraPersonalizationRuntime {
             }
         }
     }
+
+    fun areSystemAnimatorsEnabled(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ValueAnimator.areAnimatorsEnabled()
+        } else {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        }
 }
